@@ -1,0 +1,52 @@
+# ===== Unreal Engine =====
+# ビルド生成物・キャッシュ(どの階層でも無視する)
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# IDE・ソリューション(.uproject から再生成できる)
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.sdf
+*.VC.db
+*.VC.opendb
+*.opensdf
+*.xcodeproj
+*.xcworkspace
+
+# C++ のビルド生成物
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.app
+*.ipa
+*.target
+
+# パッケージ出力
+Packaged/
+Releases/
+*.zip
+
+# Blender の自動バックアップ
+*.blend1
+*.blend2
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ローカル専用(MCP の設定は PC ごとに生成する)
+.mcp.json
+.claude/settings.local.json
