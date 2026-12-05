@@ -110,15 +110,15 @@ git push -u origin main
 - [x] PC に Claude Code を入れ、`D:\Projects\ProvingNight` で起動する
 - [x] 「Unreal MCP」と「All Toolsets」を有効にする(2026-12-06 済み。`ProvingNight.uproject` の `Plugins` に `ModelContextProtocol` と `AllToolsets` を追加した。エディタの「編集」→「プラグイン」で有効にしても同じ)
   - あわせて `PythonScriptPlugin` と `EditorScriptingUtilities` も有効にした(AI がエディタ上でアセットを作るときに使う)
-- [ ] エディタを起動し、`.mcp.json` を作る(Git には上げない。`.gitignore` 済み)
-  - エディタのコンソールで `ModelContextProtocol.GenerateClientConfig` を実行する
-  - または、起動するときにコマンドで実行させる
-    ```powershell
-    & "D:\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "D:\Projects\ProvingNight\ProvingNight.uproject" -ExecCmds="ModelContextProtocol.GenerateClientConfig"
-    ```
-  - プラグインを有効にした直後の初回起動は、シェーダーの作成で数分〜十数分かかる。`.mcp.json` は起動が終わってからできる
-- [ ] Claude Code を再起動する(起動時に `.mcp.json` を読むため)。`/mcp` で Unreal MCP が「connected」になっていることを確かめる
-- [ ] Claude Code が Unreal MCP を使うあいだは、エディタを開いたままにする(サーバーはエディタの中で `http://127.0.0.1:8000/mcp` を待ち受ける)
+- [x] `.mcp.json` を作る(2026-12-06 済み。Git には上げない。`.gitignore` 済み)
+  - エディタのコンソールで `ModelContextProtocol.GenerateClientConfig ClaudeCode` を実行する(**引数の `ClaudeCode` が必要**。付けないと使い方の表示だけで何も作られない)
+  - プラグインを有効にした直後の初回起動は、シェーダーの作成で数分〜十数分かかる
+- [x] MCP サーバーを起動する(2026-12-06 済み)
+  - サーバーは既定では起動しない。手で起動するときはコンソールで `ModelContextProtocol.StartServer`
+  - このプロジェクトでは `Content/Python/init_unreal.py` がエディタ起動のたびに自動で実行するので、操作はいらない
+  - 起動するとログに `Starting MCP server on port 8000` と出て、`http://127.0.0.1:8000/mcp` で待ち受ける
+- [ ] Claude Code を再起動する(起動時に `.mcp.json` を読むため)。`/mcp` で `unreal-mcp` が「connected」になっていることを確かめる
+- [ ] Claude Code が Unreal MCP を使うあいだは、エディタを開いたままにする
 - [ ] Blender に公式の MCP サーバーを入れて接続する
 - [ ] 接続確認として、Claude に UE で立方体を1つ置かせ、Blender で立方体を1つ作らせる
 
