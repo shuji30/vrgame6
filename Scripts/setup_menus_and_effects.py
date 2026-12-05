@@ -80,7 +80,7 @@ def ensure_vignette():
     # Inner より内側は変えない(視界の中心は見えるまま)
     inner = expr(unreal.MaterialExpressionScalarParameter, -1000, 400)
     inner.set_editor_property("parameter_name", "Inner")
-    inner.set_editor_property("default_value", 0.55)
+    inner.set_editor_property("default_value", 0.7)
     sub = expr(unreal.MaterialExpressionSubtract, -700, 200)
     mel.connect_material_expressions(twice, "", sub, "A")
     mel.connect_material_expressions(inner, "", sub, "B")
@@ -178,13 +178,17 @@ TINTS = [(1.0, 1.0, 1.0, 0.0), (0.55, 0.15, 1.0, 0.5), (1.0, 0.45, 0.05, 0.6), (
 da = load("/Game/Data/DA_Stage1")
 if da:
     da.set_editor_property("briefing", "ORBITAL SECURITY  LIVE FIRE EVALUATION  -  DESTROY EVERY TEST UNIT")
-    scenes = da.get_editor_property("scenes")
-    for i, scene in enumerate(scenes):
+    # 配列の要素は写しで返るので、書き換えた写しを並べ直して入れる
+    new_scenes = []
+    for i, scene in enumerate(list(da.get_editor_property("scenes"))):
         t = TINTS[min(i, len(TINTS) - 1)]
         if scene.get_editor_property("boss_scene"):
             t = TINTS[-1]
         scene.set_editor_property("glow_tint", unreal.LinearColor(t[0], t[1], t[2], t[3]))
-    da.set_editor_property("scenes", scenes)
+        new_scenes.append(scene)
+    da.set_editor_property("scenes", new_scenes)
     eal.save_loaded_asset(da)
+    for scene in da.get_editor_property("scenes"):
+        log(f"[PN] scene {scene.get_editor_property('display_name')}: tint {scene.get_editor_property('glow_tint')}")
 
 log("[PN] setup_menus_and_effects done")
