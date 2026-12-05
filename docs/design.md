@@ -655,7 +655,7 @@ Windows用のパッケージをzipで無料配布します。配布場所は未�
 
 **AIの接続**
 
-- [ ] 同じPCに Claude Code を入れる
+- [x] 同じPCに Claude Code を入れる
 - [ ] UEで「Unreal MCP」と「All Toolsets」を有効にし、設定ファイルを生成して接続する(6章)
 - [ ] Blender に公式のMCPサーバーを入れて接続する(10章)
 - [ ] この設計書をMarkdownで書き出してプロジェクトのフォルダに置き、AIが読めるようにする
