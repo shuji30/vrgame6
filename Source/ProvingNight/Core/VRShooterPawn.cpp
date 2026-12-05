@@ -352,13 +352,11 @@ void AVRShooterPawn::HandleGrip(bool bLeftHand)
 	}
 	if (HeldGun)
 	{
-		// 弾切れで銃を横に倒しているときはリロード。それ以外は放す
+		// 一度持った銃は放さない(設計書 3章)。弾切れで銃を横に倒しているときだけリロード
 		if (HeldGun->GetAmmo() <= 0 && IsHeldGunTiltedSideways())
 		{
 			ReloadHeldGun();
-			return;
 		}
-		ReleaseGun();
 		return;
 	}
 	USceneComponent* Hand = GetHand(true);

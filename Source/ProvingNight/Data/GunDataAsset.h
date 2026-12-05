@@ -29,7 +29,11 @@ public:
 
 	/** 片手持ちの拡散角(度、半角) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun", meta = (ClampMin = "0"))
-	float SpreadDegrees = 0.6f;
+	float SpreadDegrees = 0.2f;
+
+	/** 弾の太さ(cm、半径)。球で判定するので、わずかに狙いが外れても当たる。0 なら線で判定 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun", meta = (ClampMin = "0"))
+	float BulletRadius = 1.5f;
 
 	/** 1回の射撃で飛ばす本数(ショットガンは 8) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun", meta = (ClampMin = "1"))
@@ -41,11 +45,15 @@ public:
 
 	/** 反動で銃口が跳ねる角度(度) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Recoil")
-	float RecoilPitchDegrees = 6.f;
+	float RecoilPitchDegrees = 9.f;
+
+	/** 反動で銃が手前へ下がる距離(cm) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Recoil", meta = (ClampMin = "0"))
+	float RecoilKickBackCm = 2.f;
 
 	/** 反動が戻るまでの時間(秒) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Recoil", meta = (ClampMin = "0.01"))
-	float RecoilRecoverTime = 0.12f;
+	float RecoilRecoverTime = 0.16f;
 
 	/** 両手持ちのときに拡散と反動にかける倍率 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Recoil", meta = (ClampMin = "0", ClampMax = "1"))
@@ -53,10 +61,10 @@ public:
 
 	/** 射撃の振動 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
-	float FireHapticAmplitude = 0.8f;
+	float FireHapticAmplitude = 1.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
-	float FireHapticDuration = 0.06f;
+	float FireHapticDuration = 0.1f;
 
 	/** 空撃ちの振動(弱め) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
@@ -67,7 +75,7 @@ public:
 
 	/** マズルフラッシュの点灯時間(秒) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
-	float MuzzleFlashDuration = 0.04f;
+	float MuzzleFlashDuration = 0.05f;
 
 	/** 銃声 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Sound")
@@ -82,4 +90,11 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Sound")
 	float DryFirePitch = 2.5f;
+
+	/** マガジンを入れたときの音(カシャッ) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Sound")
+	TObjectPtr<USoundBase> ReloadSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Sound")
+	float ReloadVolume = 1.f;
 };

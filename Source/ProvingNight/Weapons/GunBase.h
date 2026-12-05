@@ -148,7 +148,7 @@ protected:
 
 	/** マズルフラッシュの明るさ */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")
-	float MuzzleFlashIntensity = 3000.f;
+	float MuzzleFlashIntensity = 8000.f;
 
 	/** 軌跡と着弾の材質。発光する材質(Color パラメータ付き)を Blueprint で設定する。未設定なら基本の材質 */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")
@@ -270,6 +270,7 @@ private:
 	double LastFireTime = -1000.0;
 	double RecoilStartTime = 0.0;
 	float CurrentRecoilPitch = 0.f;
+	float CurrentRecoilKick = 0.f;
 	FVector SlideRestLocation = FVector::ZeroVector;
 
 	UPROPERTY(Transient)

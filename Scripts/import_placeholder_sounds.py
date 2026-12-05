@@ -9,7 +9,7 @@ log = unreal.log
 
 SRC = "D:/Projects/ProvingNight/SourceArt/Audio/Export"
 DST = "/Game/Audio"
-NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop"]
+NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Gun_Reload", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop"]
 
 sounds = {}
 for name in NAMES:
@@ -50,6 +50,10 @@ da.set_editor_property("fire_sound", sounds["SW_Gun_Fire"])
 da.set_editor_property("dry_fire_sound", sounds["SW_Gun_DryFire"])
 da.set_editor_property("dry_fire_volume", 1.0)
 da.set_editor_property("dry_fire_pitch", 1.0)
+da.set_editor_property("reload_sound", sounds["SW_Gun_Reload"])
+# 当たりやすさ(設計書 7章): 拡散を小さく、弾に太さを持たせる
+da.set_editor_property("spread_degrees", 0.2)
+da.set_editor_property("bullet_radius", 1.5)
 eal.save_loaded_asset(da)
 
 # 敵(音ごとに専用の素材にしたので、音の高さの補正は 1 に戻す)

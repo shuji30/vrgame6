@@ -68,21 +68,39 @@ def fade_out(x, sec=0.01):
     return x
 
 
-# ---------- 銃声: 鋭い破裂 + 低い衝撃 + 近未来らしい短い電子音 ----------
-L = 0.45
-crack = highpass(noise(L), 1500) * env_exp(L, 0.012)
-body = lowpass(noise(L), 2500) * env_exp(L, 0.06) * 0.8
-thump = sweep(L, 140, 45) * env_exp(L, 0.09) * 1.2
-zap = sweep(L, 2400, 300) * env_exp(L, 0.035) * 0.25
-gun = crack + body + thump + zap
+# ---------- 銃声: バキューン(大きな破裂「バ」+ 高い音が下がりながら尾を引く「キューン」) ----------
+L = 0.95
+t = t_axis(L)
+crack = highpass(noise(L), 1500) * env_exp(L, 0.015) * 1.3
+body = lowpass(noise(L), 2500) * env_exp(L, 0.07) * 1.0
+thump = sweep(L, 160, 40) * env_exp(L, 0.12) * 1.4
+# キューン: 3200Hz から 700Hz へ下がる音に、少し揺れ(ビブラート)を付ける。破裂の直後から立ち上げる
+f = 3200 * (700 / 3200) ** (t / L) * (1 + 0.02 * np.sin(2 * np.pi * 28 * t))
+whine = np.sin(2 * np.pi * np.cumsum(f) / SR)
+whine_env = np.minimum(1, t / 0.04) * np.exp(-t / 0.35) * 0.45
+gun = crack + body + thump + whine * whine_env
 gun[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))
-save("SW_Gun_Fire", fade_out(gun))
+save("SW_Gun_Fire", fade_out(gun, 0.05), peak_db=-0.3)
 
 # ---------- 空撃ち: 乾いたカチッ ----------
 L = 0.09
 click = highpass(noise(L), 3000) * env_exp(L, 0.004)
 ring = np.sin(2 * np.pi * 2100 * t_axis(L)) * env_exp(L, 0.015) * 0.3
 save("SW_Gun_DryFire", fade_out(click + ring), peak_db=-6)
+
+# ---------- リロード: カシャッ(差し込みの金属音 + こすれる音 + 止まる音) ----------
+L = 0.3
+t = t_axis(L)
+ka = highpass(noise(L), 2500) * env_exp(L, 0.003) + sum(np.sin(2 * np.pi * f * t) * a for f, a in [(2900, 0.5), (4300, 0.3)]) * env_exp(L, 0.012)
+sha_len = 0.09
+sha = lowpass(highpass(noise(sha_len), 3500), 9000) * np.sin(np.pi * t_axis(sha_len) / sha_len) ** 0.7 * 0.6
+stop = highpass(noise(0.05), 2000) * env_exp(0.05, 0.004) * 0.9 + np.sin(2 * np.pi * 1900 * t_axis(0.05)) * env_exp(0.05, 0.01) * 0.4
+reload = fit(ka, int(SR * L))
+i = int(SR * 0.035)
+reload[i:i + len(sha)] += sha
+j = int(SR * 0.125)
+reload[j:j + len(stop)] += stop
+save("SW_Gun_Reload", fade_out(reload), peak_db=-2)
 
 # ---------- 命中: 金属の板に当たったキン ----------
 L = 0.3
@@ -113,7 +131,7 @@ for _ in range(45):
     at = rng.uniform(0.05, 0.8)
     n = int(SR * rng.uniform(0.004, 0.015))
     i = int(at * SR)
-    debris[i:i + n] += highpass(noise(n / SR), 3000) * np.exp(-np.arange(n) / (n / 4)) * rng.uniform(0.2, 0.6) * np.exp(-at / 0.4)
+    debris[i:i + n] += highpass(rng.uniform(-1, 1, n), 3000) * np.exp(-np.arange(n) / (n / 4)) * rng.uniform(0.2, 0.6) * np.exp(-at / 0.4)
 # 金属の残響: ずれた高さの音を重ねてゆっくり消す
 ring = sum(np.sin(2 * np.pi * f * t) * a for f, a in [(523, 0.5), (781, 0.4), (1187, 0.3), (1693, 0.2)]) * env_exp(L, 0.3) * 0.25
 boom = crack + sub + blast + mid + debris + ring

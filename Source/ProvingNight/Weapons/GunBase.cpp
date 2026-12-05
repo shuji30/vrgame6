@@ -368,7 +368,10 @@ void AGunBase::TraceShot(const FVector& Start, const FVector& Direction, float S
 	}
 
 	FHitResult Hit;
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	const float BulletRadius = GetData()->BulletRadius;
+	const bool bHit = BulletRadius > 0.f
+		? GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(BulletRadius), Params)
+		: GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 
 	// 軌跡は1発目の弾だけ出す(散弾でも線は1本)
 	if (!bTracerShownThisShot)
@@ -424,6 +427,11 @@ bool AGunBase::InsertMagazine(AMagazine* Magazine)
 	CurrentMagazine = Magazine;
 	Magazine->SetOwner(this);
 	Magazine->AttachToGun(MagWell);
+	// 手に持っているときだけ鳴らす(ゲーム開始時に最初の1本を挿すときは鳴らさない)
+	if (HeldBy && GetData()->ReloadSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, GetData()->ReloadSound, MagWell->GetComponentLocation(), GetData()->ReloadVolume);
+	}
 	UpdateAmmoText();
 	if (IsHeld())
 	{
@@ -475,7 +483,8 @@ void AGunBase::StartRecoil()
 	const UGunDataAsset* Data = GetData();
 	CurrentRecoilPitch = Data->RecoilPitchDegrees * (bTwoHanded ? Data->TwoHandedMultiplier : 1.f);
 	RecoilStartTime = GetWorld()->GetTimeSeconds();
-	RecoilPivot->SetRelativeRotation(FRotator(CurrentRecoilPitch, 0.f, 0.f));
+	CurrentRecoilKick = Data->RecoilKickBackCm * (bTwoHanded ? Data->TwoHandedMultiplier : 1.f);
+	RecoilPivot->SetRelativeLocationAndRotation(FVector(-CurrentRecoilKick, 0.f, 0.f), FRotator(CurrentRecoilPitch, 0.f, 0.f));
 	GetWorld()->GetTimerManager().SetTimer(RecoilTimer, this, &AGunBase::UpdateRecoil, RecoilUpdateInterval, true);
 }
 
@@ -484,7 +493,8 @@ void AGunBase::UpdateRecoil()
 	// 経過時間から戻り具合を出す(フレーム数に依存しない)
 	const float Alpha = FMath::Clamp(static_cast<float>((GetWorld()->GetTimeSeconds() - RecoilStartTime) / GetData()->RecoilRecoverTime), 0.f, 1.f);
 	const float Pitch = FMath::InterpEaseOut(CurrentRecoilPitch, 0.f, Alpha, 2.f);
-	RecoilPivot->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+	const float Kick = FMath::InterpEaseOut(CurrentRecoilKick, 0.f, Alpha, 2.f);
+	RecoilPivot->SetRelativeLocationAndRotation(FVector(-Kick, 0.f, 0.f), FRotator(Pitch, 0.f, 0.f));
 
 	// スライド: すばやく後ろへ下がり、少し遅れて元の位置へ戻る
 	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - RecoilStartTime);
