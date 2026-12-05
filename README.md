@@ -14,7 +14,7 @@
 
 ## 状態
 
-プロトタイプ(設計書 9章)とコアループの一部まで実装済み。ステージ1の3シーン(固定ターゲットとドローン)を、開始からクリアまたはゲームオーバーまで遊べる。実機(HMD)での確認はまだ。
+ステージ1(3シーンとボス戦)を、チュートリアルからステージクリアまで通しで遊べる(版 0.1.0)。敵は固定ターゲット、ドローン、タレット、青い標的、武器箱(サブマシンガン・ショットガン)、ボスの大型ドローン。設定とハイスコアは保存される。素材はすべて仮(箱を組んだモデル、合成した音)。HMD なしの画面では自動で通しを確認済みで、実機(VR)での確認はまだ。
 
 ## 遊び方
 
@@ -34,7 +34,19 @@
 | ポーズ | メニューボタンを1秒長押し | P キー |
 | 見回す | 頭を動かす | マウス |
 
-手元の台の銃を掴むとカウントダウンが始まる。結果が出たら、正面の「SHOOT TO RETRY」を撃つと最初からやり直せる。
+初めて遊ぶときは、手元の台の銃を掴むとチュートリアル(設計書 16章)が始まり、終わるとそのままステージ1へ進む。2回目からは、銃を掴んで正面の「START」を撃つと始まり、右の「TUTORIAL」でチュートリアルをやり直せる。結果が出たら「RETRY」で最初から、「TITLE」でタイトルへ戻る。
+
+タイトルとリザルトでは、左前に設定とハイスコアの板が出る。各行の左右の丸(< >)を撃つと値が変わり、すぐ保存される。
+
+| 設定 | 選択肢 |
+| --- | --- |
+| HAND | 利き手(体力表示を反対の手首に出す) |
+| POSTURE | 立位 / 座位(座位は目の高さを 45cm 持ち上げる) |
+| RELOAD | 手動 / 簡易(弾の減った銃を腰に下げると自動で装填) |
+| SOUND FX / MUSIC | 効果音と BGM の音量(0〜100、10 ずつ) |
+| VIBRATION | 振動のオンとオフ |
+
+設定とハイスコアは `%LOCALAPPDATA%/ProvingNight/Saved/SaveGames/ProvingNight.sav`(エディタでは `Saved/SaveGames/`)に保存される。消すと初期状態(チュートリアル未完了)に戻る。
 
 ### テストステージ「追跡戦」(設計書 23章)
 
@@ -42,6 +54,19 @@
 
 ## 開発用
 
-- 追跡戦のマップとアセットは `Scripts/build_chase_stage.py`、二丁拳銃のもう1丁は `Scripts/setup_dual_pistols.py` で作り直せる
-- 射撃場・Data Asset・Blueprint は `Scripts/build_prototype_content.py` で作り直せる(エディタの「ツール」→「Python スクリプトを実行」か、起動オプション `-ExecutePythonScript=`)
-- HMD なしの自動確認: `UnrealEditor.exe ProvingNight.uproject -game -nohmd -PNAutoTest`(自動で銃を掴んで敵を撃つ)。`-PNAutoTestPassive` を足すと撃たずに被弾を確かめ、途中の画面を `Saved/Screenshots` に撮る
+- アセットはスクリプトで作り直せる。エディタの「ツール」→「Python スクリプトを実行」か、起動オプション `-ExecutePythonScript=` で、次の順に1つずつ実行する(1回の起動で続けて実行すると落ちることがある)
+  1. `Scripts/build_prototype_content.py`(射撃場、Data Asset、Blueprint。最後に `build_range_dressing.py` も呼ぶ)
+  2. `Scripts/import_handgun_model.py`(ハンドガンの仮組みモデル)
+  3. `Scripts/import_placeholder_sounds.py`(仮の効果音と BGM)
+  4. `Scripts/setup_dual_pistols.py`(二丁拳銃のもう1丁)
+  5. `Scripts/setup_special_weapons.py`(サブマシンガンとショットガン)
+  6. `Scripts/build_chase_stage.py`(テストステージ「追跡戦」)
+  7. `Scripts/setup_menus_and_effects.py`(設定の板、チュートリアル、被弾の赤い縁、音量、シーンの色合い)
+- HMD なしの自動確認: `UnrealEditor.exe ProvingNight.uproject -game -nohmd -PNAutoTest`(自動で銃を掴んで敵を撃つ。設定とハイスコアは保存しない)。足せるオプション:
+  - `-PNAutoTestPassive` 撃たずに被弾を確かめ、途中の画面を `Saved/Screenshots` に撮る
+  - `-PNAutoTestGod` 被弾しても体力が減らない
+  - `-PNAutoTestTutorial` チュートリアルから通す
+  - `-PNAutoTestMenu` タイトルで設定の板のボタンを撃ってから START を撃つ
+  - `-PNAutoTestScene=番号` / `-PNAutoTestBoss` そのシーン / ボス戦から始める
+  - `-PNAutoTestShotEvery=秒` 一定の間隔で画面を撮る
+- 配布用のパッケージ: 設計書 13章と `docs/release.md`
