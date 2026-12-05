@@ -45,6 +45,9 @@ public:
 
 	bool IsActive() const { return bActive; }
 
+	/** 出現から引っ込むまでの時間を止める(チュートリアルで撃つまで残すとき) */
+	void ClearLifeTime();
+
 	/** 撃ってはいけない標的か(青い標的)。ミサイルの爆風は巻き込まない */
 	virtual bool IsFriendly() const { return false; }
 

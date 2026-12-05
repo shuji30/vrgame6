@@ -42,6 +42,9 @@ public:
 
 	int32 GetActiveCount() const;
 
+	/** 狙う相手だけを決める(シーンを始めずに SpawnExtraEnemy で出すとき。チュートリアル) */
+	void SetPlayer(AActor* Player) { PlayerActor = Player; }
+
 	/** シーンの出現リストとは別に敵を1体出す(ボスが護衛を呼ぶとき)。位置の決め方は出現リストと同じ */
 	AEnemyBase* SpawnExtraEnemy(TSubclassOf<AEnemyBase> EnemyClass, float AngleDegrees, float SpawnDistance, float HoldDistance, float Height);
 

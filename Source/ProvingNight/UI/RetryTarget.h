@@ -10,7 +10,7 @@ class UTextRenderComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRetryShot);
 
-/** リザルトで出す「撃つと再挑戦」の標的。VR の中で銃のまま選べるようにする */
+/** 撃って選ぶ標的(タイトルの START と TUTORIAL、リザルトの RETRY と TITLE)。VR の中で銃のまま選べるようにする */
 UCLASS()
 class PROVINGNIGHT_API ARetryTarget : public AActor, public IDamageable
 {
@@ -20,6 +20,11 @@ public:
 	ARetryTarget();
 
 	void Show(bool bVisible);
+
+	/** 的の上の文字(タイトルでは START、リザルトでは RETRY など) */
+	void SetLabel(const FText& Text);
+
+	bool IsShown() const { return bShown; }
 
 	virtual bool ReceiveShot_Implementation(const FShotHitInfo& Hit) override;
 

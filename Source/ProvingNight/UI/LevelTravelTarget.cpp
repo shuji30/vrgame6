@@ -49,7 +49,7 @@ void ALevelTravelTarget::UpdateVisibility()
 {
 	const AShooterGameMode* GameMode = GetWorld()->GetAuthGameMode<AShooterGameMode>();
 	const EShooterPhase Phase = GameMode ? GameMode->GetPhase() : EShooterPhase::WaitingForStart;
-	Show(Phase == EShooterPhase::Countdown || Phase == EShooterPhase::StageClear || Phase == EShooterPhase::GameOver);
+	Show(Phase == EShooterPhase::WaitingForStart || Phase == EShooterPhase::Countdown || Phase == EShooterPhase::StageClear || Phase == EShooterPhase::GameOver);
 }
 
 void ALevelTravelTarget::Show(bool bVisible)

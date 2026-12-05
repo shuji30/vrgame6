@@ -15,6 +15,8 @@ class UInputAction;
 class UInputMappingContext;
 class AGunBase;
 class AMagazine;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
 struct FInputActionValue;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerDefeated);
@@ -58,11 +60,18 @@ public:
 
 	bool IsGunTiltedSideways(const AGunBase* Gun) const;
 
+	/** その手に持っている銃(チュートリアルが残弾を見る) */
+	AGunBase* GetHeldGun(bool bLeftHand) const { return GunIn(bLeftHand); }
+
+	/** 設定(利き手、座位の高さ補正、リロード方式)を読み直して反映する(設計書 12章) */
+	void ApplySettings();
+
 	UPROPERTY(BlueprintAssignable, Category = "Player")
 	FOnPlayerDefeated OnPlayerDefeated;
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	// --- 部品 ---
@@ -140,9 +149,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Player|Reload", meta = (ClampMin = "0.005"))
 	float MagazineCheckInterval = 0.02f;
 
-	/** 被弾時に視界の縁を暗くする強さ(ビネット)。赤くするマテリアルは素材の段階で足す */
+	/** 被弾時に視界の縁を暗くする強さ(ビネット)。DamageVignetteMaterial がないときに使う */
 	UPROPERTY(EditDefaultsOnly, Category = "Player|Damage")
 	float DamageVignetteIntensity = 1.6f;
+
+	/** 被弾時に視界の縁を赤くするポストプロセスのマテリアル(Intensity 0〜1 で強さを変える。設計書 3章・8章) */
+	UPROPERTY(EditDefaultsOnly, Category = "Player|Damage")
+	TObjectPtr<UMaterialInterface> DamageVignetteMaterial;
+
+	/** 座位のとき、目の高さを持ち上げる量(cm。設計書 12章「座位(高さを補正)」) */
+	UPROPERTY(EditDefaultsOnly, Category = "Player")
+	float SeatedHeightOffset = 45.f;
+
+	/** 簡易リロードで、銃が腰にあるかを見る間隔(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Player|Reload", meta = (ClampMin = "0.02"))
+	float SimpleReloadCheckInterval = 0.1f;
 
 	/** 被弾表現が消えるまで(秒) */
 	UPROPERTY(EditDefaultsOnly, Category = "Player|Damage", meta = (ClampMin = "0.05"))
@@ -274,6 +295,15 @@ private:
 	void UpdateDamageVignette();
 	void CheckMagazineInsert();
 	void StopHaptics();
+	bool AreHapticsEnabled() const;
+	/** 簡易リロード: 弾の減った銃を腰に下げたら装填する */
+	void CheckSimpleReload();
+	FTimerHandle SimpleReloadTimer;
+	FVector BaseActorLocation = FVector::ZeroVector;
+	FDelegateHandle SettingsHandle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DamageVignetteMid;
 
 #if !UE_BUILD_SHIPPING
 	/** 確認用: -PNAutoTest を付けて HMD なしで起動すると、銃を掴んで出ている敵を順に撃つ */

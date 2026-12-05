@@ -58,6 +58,10 @@ struct FStageSceneDefinition
 	/** ボス戦(BGM をボス戦の曲に替える。設計書 15章) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
 	bool bBossScene = false;
+
+	/** 暗転のあいだに切り替える、射撃場の発光の色合い(発光色に掛ける。設計書 2章「周囲の景色が切り替わる」) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
+	FLinearColor GlowTint = FLinearColor::White;
 };
 
 /** ステージ1つ分の定義(設計書 7章・11章) */
@@ -69,6 +73,10 @@ class PROVINGNIGHT_API UStageDataAsset : public UPrimaryDataAsset
 public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stage")
 	FText StageName;
+
+	/** ステージ開始のカウントダウン中に出す数行の状況説明(設計書 14章「伝え方」) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stage", meta = (MultiLine = true))
+	FText Briefing;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Stage")
 	TArray<FStageSceneDefinition> Scenes;

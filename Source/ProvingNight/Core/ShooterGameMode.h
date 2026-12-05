@@ -13,11 +13,17 @@ class ARetryTarget;
 class AVRShooterPawn;
 class USoundBase;
 class UAudioComponent;
+class AMenuBoard;
+class ATutorialDirector;
+class USoundClass;
+class USoundMix;
+class UMaterialParameterCollection;
 
 UENUM(BlueprintType)
 enum class EShooterPhase : uint8
 {
-	WaitingForStart,  // タイトル: 銃を掴むと開始
+	WaitingForStart,  // タイトル: 銃を掴み、START の的を撃つと開始(初回は掴むとチュートリアル)
+	Tutorial,         // チュートリアル(設計書 16章)
 	Countdown,        // シーン開始前の3秒
 	Playing,          // 戦闘中
 	SceneTransition,  // シーンクリア後の暗転
@@ -38,6 +44,7 @@ public:
 	AShooterGameMode();
 
 	virtual void StartPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(BlueprintCallable, Category = "Game")
 	EShooterPhase GetPhase() const { return Phase; }
@@ -85,6 +92,40 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
 	FTransform RetryTargetOffset = FTransform(FRotator(0.f, 180.f, 0.f), FVector(500.f, 0.f, 150.f));
 
+	/** 2つ目の選択の的(タイトルの TUTORIAL、リザルトの TITLE)。正面の右寄り */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
+	FTransform SecondTargetOffset = FTransform(FRotator(0.f, 195.f, 0.f), FVector(500.f, 260.f, 150.f));
+
+	/** 設定とハイスコアの板(タイトルとリザルトだけ出す)。正面の左。X がプレイヤーから離れる向き */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
+	TSubclassOf<AMenuBoard> MenuBoardClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
+	FTransform MenuBoardOffset = FTransform(FRotator(0.f, -40.f, 0.f), FVector(330.f, -330.f, 170.f));
+
+	/** チュートリアルの進行役。未設定ならチュートリアルなし(追跡戦など) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
+	TSubclassOf<ATutorialDirector> TutorialClass;
+
+	/** チュートリアルの説明を出す位置(標的の上) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
+	FTransform TutorialOffset = FTransform(FRotator::ZeroRotator, FVector(650.f, 0.f, 230.f));
+
+	/** 効果音の音量を設定で変えるための音の分類とミックス(BGM はこの分類に入れない) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
+	TObjectPtr<USoundClass> EffectsSoundClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
+	TObjectPtr<USoundMix> VolumeSoundMix;
+
+	/** ボス戦の前の暗転で鳴らす警報(設計書 14章「シーン3の終わりに警報が鳴り」) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
+	TObjectPtr<USoundBase> BossAlarmSound;
+
+	/** 射撃場の発光の色合いを持つパラメータコレクション(シーンごとに SceneTint を替える) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Scene")
+	TObjectPtr<UMaterialParameterCollection> RangeParameters;
+
 	/** BGM(ループする音)。ゲーム開始から流し続ける。未設定なら流さない */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
 	TObjectPtr<USoundBase> Music;
@@ -119,6 +160,36 @@ private:
 
 	UFUNCTION()
 	void HandleRetry();
+
+	UFUNCTION()
+	void HandleSecondTarget();
+
+	UFUNCTION()
+	void HandleTutorialFinished();
+
+	/** ステージを最初のシーンから始める(タイトルの START とリザルトの RETRY) */
+	void StartStage();
+	void StartTutorial();
+	bool HasTutorial() const;
+	bool NeedsTutorial() const;
+	void ApplyAudioSettings();
+	void ApplySceneTint();
+	void ShowMenus(bool bVisible);
+	FName GetStageId() const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ARetryTarget> SecondTarget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AMenuBoard> MenuBoard;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ATutorialDirector> Tutorial;
+
+	/** 2回目以降に TUTORIAL の的から始めたチュートリアル(終わったらタイトルへ戻る) */
+	bool bTutorialFromMenu = false;
+	bool bSoundMixPushed = false;
+	FDelegateHandle SettingsHandle;
 
 	void StartCountdown();
 	void TickCountdown();

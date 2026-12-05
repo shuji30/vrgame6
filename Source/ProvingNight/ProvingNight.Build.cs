@@ -11,7 +11,7 @@ public class ProvingNight : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput",
-			"HeadMountedDisplay", "XRBase", "ProceduralMeshComponent"
+			"HeadMountedDisplay", "XRBase", "ProceduralMeshComponent", "EngineSettings"
 		});
 	}
 }

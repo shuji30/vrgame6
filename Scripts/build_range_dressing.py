@@ -61,13 +61,38 @@ def lit(color, rough, metal):
     return build
 
 
+def ensure_range_parameters():
+    """シーンごとに発光の色合いを替えるパラメータコレクション(設計書 2章「周囲の景色が切り替わる」)。SceneTint を発光色に掛ける"""
+    path = f"{MAT_DIR}/MPC_Range"
+    if eal.does_asset_exist(path):
+        mpc = eal.load_asset(path)
+    else:
+        mpc = asset_tools.create_asset("MPC_Range", MAT_DIR, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    p = unreal.CollectionVectorParameter()
+    p.set_editor_property("parameter_name", "SceneTint")
+    p.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    mpc.set_editor_property("vector_parameters", [p])
+    eal.save_loaded_asset(mpc)
+    return mpc
+
+
+mpc_range = ensure_range_parameters()
+
+
 def glow(mat):
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     c = color_param(mat, CYAN)
     mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, 0)
     mel.connect_material_expressions(c, "", mul, "A")
     mel.connect_material_expressions(const(mat, 3.0, -400, 200), "", mul, "B")
-    mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # シーンの色合い(ゲームモードが暗転中に替える)
+    tint = mel.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -400, 320)
+    tint.set_editor_property("collection", mpc_range)
+    tint.set_editor_property("parameter_name", "SceneTint")
+    mul2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 100)
+    mel.connect_material_expressions(mul, "", mul2, "A")
+    mel.connect_material_expressions(tint, "", mul2, "B")
+    mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
 
 m_metal = ensure_material("M_Range_Metal", lit(unreal.LinearColor(0.05, 0.055, 0.065, 1), 0.45, 0.7))

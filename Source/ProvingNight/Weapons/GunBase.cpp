@@ -2,6 +2,7 @@
 #include "Weapons/Magazine.h"
 #include "Weapons/Casing.h"
 #include "Haptics/HapticFeedbackEffect_Curve.h"
+#include "Core/SettingsSubsystem.h"
 #include "Data/GunDataAsset.h"
 #include "Core/Damageable.h"
 #include "Core/ShooterGameState.h"
@@ -617,6 +618,11 @@ void AGunBase::UpdateAmmoText()
 void AGunBase::PlayHaptic(float Amplitude, float Duration)
 {
 	if (!HeldBy)
+	{
+		return;
+	}
+	// 設定で振動を切っていたら鳴らさない(設計書 12章)
+	if (const USettingsSubsystem* Settings = USettingsSubsystem::Get(this); Settings && !Settings->GetSettings().bHaptics)
 	{
 		return;
 	}

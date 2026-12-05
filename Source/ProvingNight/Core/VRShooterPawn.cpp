@@ -1,5 +1,8 @@
 #include "Core/VRShooterPawn.h"
 #include "Core/ShooterGameState.h"
+#include "Core/ShooterGameMode.h"
+#include "Core/SettingsSubsystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Weapons/GunBase.h"
 #include "Weapons/Magazine.h"
 #include "Enemies/EnemyBase.h"
@@ -143,10 +146,22 @@ void AVRShooterPawn::BeginPlay()
 	{
 		// 立って遊ぶ前提で、床を高さ0にする
 		UHeadMountedDisplayFunctionLibrary::SetTrackingOrigin(EHMDTrackingOrigin::LocalFloor);
-		// 体力表示は利き手でない側の手首
-		HealthText->AttachToComponent(bLeftHanded ? RightController : LeftController, FAttachmentTransformRules::KeepRelativeTransform);
 	}
 
+	// 被弾で視界の縁を赤くするマテリアル(ポストプロセス)。強さ0で置いておき、被弾したときだけ上げる
+	if (DamageVignetteMaterial)
+	{
+		DamageVignetteMid = UMaterialInstanceDynamic::Create(DamageVignetteMaterial, this);
+		DamageVignetteMid->SetScalarParameterValue(TEXT("Intensity"), 0.f);
+		Camera->PostProcessSettings.AddBlendable(DamageVignetteMid, 1.f);
+	}
+
+	BaseActorLocation = GetActorLocation();
+	if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+	{
+		SettingsHandle = Settings->OnSettingsChanged.AddUObject(this, &AVRShooterPawn::ApplySettings);
+	}
+	ApplySettings();
 	ResetHealth();
 
 #if !UE_BUILD_SHIPPING
@@ -265,16 +280,37 @@ void AVRShooterPawn::AutoTestStep()
 	}
 	if (!Target)
 	{
+		// 最初に置いた的(START / RETRY)を撃つ
 		for (TActorIterator<ARetryTarget> It(GetWorld()); It; ++It)
 		{
 			if (!It->IsHidden())
 			{
 				Target = *It;
+				break;
 			}
 		}
 	}
 	if (!Target)
 	{
+		// チュートリアルのリロードの手順: 的がないときは撃ち切ってからリロードする(青い標的が出ているときは撃たない)
+		const AShooterGameMode* GM = GetWorld()->GetAuthGameMode<AShooterGameMode>();
+		bool bFriendlyOut = false;
+		for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+		{
+			bFriendlyOut |= It->IsActive() && It->IsFriendly();
+		}
+		if (GM && GM->GetPhase() == EShooterPhase::Tutorial && !bFriendlyOut)
+		{
+			if (HeldGun->GetAmmo() > 0)
+			{
+				HeldGun->Fire();
+			}
+			else
+			{
+				ReloadGun(HeldGun);
+				UE_LOG(LogProvingNight, Log, TEXT("AutoTest: tutorial reload"));
+			}
+		}
 		return;
 	}
 
@@ -877,7 +913,8 @@ void AVRShooterPawn::ApplyPlayerDamage(float Damage)
 	UpdateDamageVignette();
 	GetWorldTimerManager().SetTimer(VignetteTimer, this, &AVRShooterPawn::UpdateDamageVignette, DamageVignetteUpdateInterval, true);
 
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	APlayerController* HapticPC = AreHapticsEnabled() ? Cast<APlayerController>(GetController()) : nullptr;
+	if (APlayerController* PC = HapticPC)
 	{
 		PC->SetHapticsByValue(1.f, DamageHapticAmplitude, EControllerHand::Left);
 		PC->SetHapticsByValue(1.f, DamageHapticAmplitude, EControllerHand::Right);
@@ -889,6 +926,63 @@ void AVRShooterPawn::ApplyPlayerDamage(float Damage)
 		bCanTakeDamage = false;
 		OnPlayerDefeated.Broadcast();
 	}
+}
+
+void AVRShooterPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+	{
+		Settings->OnSettingsChanged.Remove(SettingsHandle);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AVRShooterPawn::ApplySettings()
+{
+	const USettingsSubsystem* Settings = USettingsSubsystem::Get(this);
+	if (!Settings)
+	{
+		return;
+	}
+	const FPlayerSettings& S = Settings->GetSettings();
+	bLeftHanded = S.bLeftHanded;
+	if (!bDesktopMode)
+	{
+		// 体力表示は利き手でない側の手首
+		HealthText->AttachToComponent(bLeftHanded ? RightController : LeftController, FAttachmentTransformRules::KeepRelativeTransform);
+		// 座位: 床の高さを下げて、立ったときと同じ目の高さで撃てるようにする(設定を変えた瞬間に1回だけ動く)
+		SetActorLocation(BaseActorLocation + FVector(0.f, 0.f, S.bSeated ? SeatedHeightOffset : 0.f));
+	}
+	if (S.bSimpleReload)
+	{
+		GetWorldTimerManager().SetTimer(SimpleReloadTimer, this, &AVRShooterPawn::CheckSimpleReload, SimpleReloadCheckInterval, true);
+	}
+	else
+	{
+		GetWorldTimerManager().ClearTimer(SimpleReloadTimer);
+	}
+	UE_LOG(LogProvingNight, Log, TEXT("Settings applied: %s-handed, %s, reload %s, fx %d, music %d, haptics %s"),
+		S.bLeftHanded ? TEXT("left") : TEXT("right"), S.bSeated ? TEXT("seated") : TEXT("standing"), S.bSimpleReload ? TEXT("simple") : TEXT("manual"),
+		S.EffectsVolume, S.MusicVolume, S.bHaptics ? TEXT("on") : TEXT("off"));
+}
+
+void AVRShooterPawn::CheckSimpleReload()
+{
+	// 弾の減った拳銃を持った手を腰に下げたら、空のマガジンを落として満タンを入れる(特殊武器は除く)
+	for (const bool bLeft : { true, false })
+	{
+		AGunBase* Gun = GunIn(bLeft);
+		if (Gun && !Gun->IsSpecialWeapon() && Gun->GetAmmo() < Gun->GetMagazineSize() && IsHandAtHip(GetSideHand(bLeft)))
+		{
+			ReloadGun(Gun);
+		}
+	}
+}
+
+bool AVRShooterPawn::AreHapticsEnabled() const
+{
+	const USettingsSubsystem* Settings = USettingsSubsystem::Get(this);
+	return !Settings || Settings->GetSettings().bHaptics;
 }
 
 void AVRShooterPawn::StopHaptics()
@@ -903,8 +997,16 @@ void AVRShooterPawn::StopHaptics()
 void AVRShooterPawn::UpdateDamageVignette()
 {
 	const float Alpha = FMath::Clamp(static_cast<float>((GetWorld()->GetTimeSeconds() - DamageTime) / DamageVignetteTime), 0.f, 1.f);
-	Camera->PostProcessSettings.bOverride_VignetteIntensity = true;
-	Camera->PostProcessSettings.VignetteIntensity = FMath::Lerp(DamageVignetteIntensity, 0.f, Alpha);
+	if (DamageVignetteMid)
+	{
+		// 視界の縁だけを赤くし、時間とともに薄くする(点滅させない)
+		DamageVignetteMid->SetScalarParameterValue(TEXT("Intensity"), 1.f - Alpha);
+	}
+	else
+	{
+		Camera->PostProcessSettings.bOverride_VignetteIntensity = true;
+		Camera->PostProcessSettings.VignetteIntensity = FMath::Lerp(DamageVignetteIntensity, 0.f, Alpha);
+	}
 	if (Alpha >= 1.f)
 	{
 		GetWorldTimerManager().ClearTimer(VignetteTimer);

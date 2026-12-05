@@ -5,6 +5,14 @@
 #include "Enemies/EnemySpawner.h"
 #include "UI/ScoreBoard.h"
 #include "UI/RetryTarget.h"
+#include "UI/MenuBoard.h"
+#include "Core/SettingsSubsystem.h"
+#include "Core/TutorialDirector.h"
+#include "GeneralProjectSettings.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 #include "Weapons/GunStand.h"
 #include "Weapons/GunBase.h"
 #include "ProvingNight.h"
@@ -28,6 +36,7 @@ AShooterGameMode::AShooterGameMode()
 	ScoreBoardClass = AScoreBoard::StaticClass();
 	GunStandClass = AGunStand::StaticClass();
 	RetryTargetClass = ARetryTarget::StaticClass();
+	MenuBoardClass = AMenuBoard::StaticClass();
 }
 
 void AShooterGameMode::StartPlay()
@@ -35,7 +44,92 @@ void AShooterGameMode::StartPlay()
 	Super::StartPlay();
 	SetupActors();
 	StartMusic();
+	if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+	{
+		SettingsHandle = Settings->OnSettingsChanged.AddUObject(this, &AShooterGameMode::ApplyAudioSettings);
+	}
+	ApplyAudioSettings();
 	ShowTitle();
+}
+
+void AShooterGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+	{
+		Settings->OnSettingsChanged.Remove(SettingsHandle);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AShooterGameMode::ApplyAudioSettings()
+{
+	const USettingsSubsystem* Settings = USettingsSubsystem::Get(this);
+	const float Music01 = Settings ? Settings->GetSettings().MusicVolume / 100.f : MusicVolume;
+	const float Effects01 = Settings ? Settings->GetSettings().EffectsVolume / 100.f : 1.f;
+	if (MusicComponent)
+	{
+		MusicComponent->SetVolumeMultiplier(Music01);
+	}
+	// 効果音は音の分類ごとまとめて変える(BGM はこの分類に入っていない)
+	if (EffectsSoundClass && VolumeSoundMix)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(this, VolumeSoundMix, EffectsSoundClass, Effects01, 1.f, 0.f, true);
+		if (!bSoundMixPushed)
+		{
+			UGameplayStatics::PushSoundMixModifier(this, VolumeSoundMix);
+			bSoundMixPushed = true;
+		}
+	}
+}
+
+void AShooterGameMode::ApplySceneTint()
+{
+	if (!RangeParameters)
+	{
+		return;
+	}
+	// タイトルは元の色。シーンごとの色は暗転中(カウントダウンの頭)に替える
+	FLinearColor Tint = FLinearColor::White;
+	if (Phase != EShooterPhase::WaitingForStart && Phase != EShooterPhase::Tutorial && StageData && StageData->Scenes.IsValidIndex(SceneIndex))
+	{
+		Tint = StageData->Scenes[SceneIndex].GlowTint;
+	}
+	UKismetMaterialLibrary::SetVectorParameterValue(this, RangeParameters, TEXT("SceneTint"), Tint);
+}
+
+FName AShooterGameMode::GetStageId() const
+{
+	return StageData ? StageData->GetFName() : NAME_None;
+}
+
+bool AShooterGameMode::HasTutorial() const
+{
+	return Tutorial != nullptr;
+}
+
+bool AShooterGameMode::NeedsTutorial() const
+{
+	const USettingsSubsystem* Settings = USettingsSubsystem::Get(this);
+	return HasTutorial() && Settings && !Settings->IsTutorialDone();
+}
+
+void AShooterGameMode::ShowMenus(bool bVisible)
+{
+	if (MenuBoard)
+	{
+		MenuBoard->Show(bVisible);
+	}
+	if (!bVisible)
+	{
+		if (RetryTarget)
+		{
+			RetryTarget->Show(false);
+		}
+		if (SecondTarget)
+		{
+			SecondTarget->Show(false);
+		}
+	}
 }
 
 void AShooterGameMode::StartMusic()
@@ -45,7 +139,7 @@ void AShooterGameMode::StartMusic()
 		return;
 	}
 	// BGM は頭の位置に付けない 2D の音。ループは音アセット側で設定する
-	MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, MusicVolume, 1.f, 0.f, nullptr, false, false);
+	MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, 1.f, 1.f, 0.f, nullptr, false, false);
 }
 
 void AShooterGameMode::UpdateMusicForScene()
@@ -98,6 +192,31 @@ void AShooterGameMode::SetupActors()
 	ScoreBoard = FindOrSpawn<AScoreBoard>(World, ScoreBoardClass, PlayerStartTransform, ScoreBoardOffset);
 	GunStand = FindOrSpawn<AGunStand>(World, GunStandClass, PlayerStartTransform, GunStandOffset);
 	RetryTarget = FindOrSpawn<ARetryTarget>(World, RetryTargetClass, PlayerStartTransform, RetryTargetOffset);
+	MenuBoard = FindOrSpawn<AMenuBoard>(World, MenuBoardClass, PlayerStartTransform, MenuBoardOffset);
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (RetryTargetClass)
+		{
+			SecondTarget = World->SpawnActor<ARetryTarget>(RetryTargetClass, SecondTargetOffset * PlayerStartTransform, Params);
+		}
+		if (TutorialClass)
+		{
+			Tutorial = World->SpawnActor<ATutorialDirector>(TutorialClass, TutorialOffset * PlayerStartTransform, Params);
+		}
+	}
+	if (MenuBoard)
+	{
+		MenuBoard->SetStageId(GetStageId());
+	}
+	if (SecondTarget)
+	{
+		SecondTarget->OnShot.AddDynamic(this, &AShooterGameMode::HandleSecondTarget);
+	}
+	if (Tutorial)
+	{
+		Tutorial->OnFinished.AddDynamic(this, &AShooterGameMode::HandleTutorialFinished);
+	}
 
 	if (Spawner)
 	{
@@ -132,12 +251,57 @@ AVRShooterPawn* AShooterGameMode::GetPlayerPawn() const
 void AShooterGameMode::ShowTitle()
 {
 	Phase = EShooterPhase::WaitingForStart;
+	UpdateMusicForScene();
+	ApplySceneTint();
+	if (Spawner)
+	{
+		Spawner->StopScene();
+	}
+	if (AVRShooterPawn* Pawn = GetPlayerPawn())
+	{
+		Pawn->SetCanTakeDamage(false);
+	}
+	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
+	{
+		GS->ResetAll();
+	}
+	ShowMenus(false);
+	if (MenuBoard)
+	{
+		MenuBoard->Refresh();
+		MenuBoard->Show(true);
+	}
+
+	// 版番号はタイトルに出す(設計書 13章)
+	const FString Version = GetDefault<UGeneralProjectSettings>()->ProjectVersion;
+	FText Message;
+	if (!StageData || StageData->Scenes.Num() == 0)
+	{
+		Message = LOCTEXT("NoStage", "NO STAGE DATA");
+	}
+	else if (NeedsTutorial())
+	{
+		// 初回: 銃を掴むとそのままチュートリアルが始まる(設計書 16章)
+		Message = LOCTEXT("GrabToTrain", "GRAB THE GUN WITH THE GRIP BUTTON");
+	}
+	else
+	{
+		Message = LOCTEXT("ShootToStart", "GRAB THE GUN, THEN SHOOT START");
+		if (RetryTarget)
+		{
+			RetryTarget->SetLabel(LOCTEXT("StartLabel", "START"));
+			RetryTarget->Show(true);
+		}
+		if (SecondTarget && HasTutorial())
+		{
+			SecondTarget->SetLabel(LOCTEXT("TutorialLabel", "TUTORIAL"));
+			SecondTarget->Show(true);
+		}
+	}
 	if (ScoreBoard)
 	{
 		ScoreBoard->SetHeadline(LOCTEXT("Title", "PROVING NIGHT"), FColor(255, 40, 160));
-		ScoreBoard->SetMessage(StageData && StageData->Scenes.Num() > 0
-			? LOCTEXT("GrabToStart", "GRAB THE GUN TO START")
-			: LOCTEXT("NoStage", "NO STAGE DATA"));
+		ScoreBoard->SetMessage(FText::Format(LOCTEXT("TitleMessage", "{0}     v{1}"), Message, FText::FromString(Version)));
 	}
 }
 
@@ -146,6 +310,86 @@ void AShooterGameMode::HandleGunGrabbed(AGunBase* Gun)
 	if (Phase != EShooterPhase::WaitingForStart || !StageData || StageData->Scenes.Num() == 0)
 	{
 		return;
+	}
+#if !UE_BUILD_SHIPPING
+	// 確認用の自動テストは、掴んだらすぐ始める(-PNAutoTestTutorial ならチュートリアル)
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTest")))
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTutorial")) && HasTutorial())
+		{
+			StartTutorial();
+		}
+		else
+		{
+			StartStage();
+		}
+		return;
+	}
+#endif
+	if (NeedsTutorial())
+	{
+		StartTutorial();
+	}
+}
+
+void AShooterGameMode::StartTutorial()
+{
+	if (!Tutorial)
+	{
+		return;
+	}
+	Phase = EShooterPhase::Tutorial;
+	ShowMenus(false);
+	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
+	{
+		GS->ResetAll();
+	}
+	AVRShooterPawn* Pawn = GetPlayerPawn();
+	if (Pawn)
+	{
+		// チュートリアルの弾ではダメージを受けない
+		Pawn->SetCanTakeDamage(false);
+		Pawn->ResetHealth();
+	}
+	Tutorial->StartTutorial(Pawn, Spawner, ScoreBoard);
+}
+
+void AShooterGameMode::HandleTutorialFinished()
+{
+	if (Phase != EShooterPhase::Tutorial)
+	{
+		return;
+	}
+	if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+	{
+		Settings->MarkTutorialDone();
+	}
+	// 初回はそのままステージ1へ。メニューから選んだときはタイトルへ戻る
+	if (bTutorialFromMenu)
+	{
+		bTutorialFromMenu = false;
+		ShowTitle();
+	}
+	else
+	{
+		StartStage();
+	}
+}
+
+void AShooterGameMode::StartStage()
+{
+	if (!StageData || StageData->Scenes.Num() == 0)
+	{
+		return;
+	}
+	ShowMenus(false);
+	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
+	{
+		GS->ResetAll();
+	}
+	if (AVRShooterPawn* Pawn = GetPlayerPawn())
+	{
+		Pawn->ResetHealth();
 	}
 	SceneIndex = 0;
 #if !UE_BUILD_SHIPPING
@@ -168,10 +412,6 @@ void AShooterGameMode::HandleGunGrabbed(AGunBase* Gun)
 		}
 	}
 #endif
-	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
-	{
-		GS->ResetAll();
-	}
 	StartCountdown();
 }
 
@@ -179,9 +419,17 @@ void AShooterGameMode::StartCountdown()
 {
 	Phase = EShooterPhase::Countdown;
 	CountdownRemaining = CountdownSeconds;
+	// 景色(発光の色合い)は暗転中のここで替える
+	ApplySceneTint();
 	if (ScoreBoard && StageData->Scenes.IsValidIndex(SceneIndex))
 	{
-		ScoreBoard->SetMessage(StageData->Scenes[SceneIndex].DisplayName);
+		// 最初のシーンの前は、数行の状況説明を出す(設計書 14章)
+		const bool bBriefing = SceneIndex == 0 && !StageData->Briefing.IsEmpty();
+		ScoreBoard->SetMessage(bBriefing ? StageData->Briefing : StageData->Scenes[SceneIndex].DisplayName);
+		if (StageData->Scenes[SceneIndex].bBossScene && BossAlarmSound)
+		{
+			UGameplayStatics::PlaySound2D(this, BossAlarmSound);
+		}
 	}
 	TickCountdown();
 }
@@ -257,7 +505,7 @@ void AShooterGameMode::HandleSceneCleared()
 
 void AShooterGameMode::FadeOutDone()
 {
-	// 暗転中に体力を一部回復する(背景の差し替えはベータで足す)
+	// 暗転中に体力を一部回復する(景色の色合いは次の StartCountdown で替える)
 	if (AVRShooterPawn* Pawn = GetPlayerPawn())
 	{
 		Pawn->Heal(SceneClearHeal);
@@ -313,7 +561,26 @@ void AShooterGameMode::ShowResult(bool bCleared)
 			FText::AsNumber(GS->GetMaxCombo()),
 			FText::AsNumber(Bonus)));
 	}
-	UE_LOG(LogProvingNight, Log, TEXT("Result: %s score=%d"), bCleared ? TEXT("CLEAR") : TEXT("GAME OVER"), GS ? GS->GetScore() : 0);
+	// ハイスコアに記録する(設計書 12章)
+	int32 Rank = 0;
+	if (GS)
+	{
+		if (USettingsSubsystem* Settings = USettingsSubsystem::Get(this))
+		{
+			Rank = Settings->AddHighScore(GetStageId(), GS->GetScore(), GS->GetAccuracy(), bCleared);
+		}
+	}
+	if (MenuBoard)
+	{
+		MenuBoard->Refresh(Rank);
+	}
+	if (ScoreBoard && Rank > 0)
+	{
+		ScoreBoard->SetHeadline(FText::Format(LOCTEXT("NewRecord", "{0}  NEW RECORD #{1}"),
+			bCleared ? LOCTEXT("StageClearShort", "CLEAR") : LOCTEXT("GameOverShort", "GAME OVER"), FText::AsNumber(Rank)),
+			bCleared ? FColor(80, 255, 120) : FColor(255, 60, 50));
+	}
+	UE_LOG(LogProvingNight, Log, TEXT("Result: %s score=%d rank=%d"), bCleared ? TEXT("CLEAR") : TEXT("GAME OVER"), GS ? GS->GetScore() : 0, Rank);
 
 	GetWorldTimerManager().SetTimer(RetryTimer, this, &AShooterGameMode::ShowRetry, RetryShowDelay, false);
 }
@@ -322,27 +589,49 @@ void AShooterGameMode::ShowRetry()
 {
 	if (RetryTarget)
 	{
+		RetryTarget->SetLabel(LOCTEXT("RetryLabel", "RETRY"));
 		RetryTarget->Show(true);
+	}
+	if (SecondTarget)
+	{
+		SecondTarget->SetLabel(LOCTEXT("TitleLabel", "TITLE"));
+		SecondTarget->Show(true);
+	}
+	if (MenuBoard)
+	{
+		MenuBoard->Show(true);
+	}
+}
+
+void AShooterGameMode::HandleSecondTarget()
+{
+	if (SecondTarget)
+	{
+		SecondTarget->Show(false);
+	}
+	if (RetryTarget)
+	{
+		RetryTarget->Show(false);
+	}
+	if (Phase == EShooterPhase::WaitingForStart)
+	{
+		bTutorialFromMenu = true;
+		StartTutorial();
+	}
+	else if (Phase == EShooterPhase::StageClear || Phase == EShooterPhase::GameOver)
+	{
+		ShowTitle();
 	}
 }
 
 void AShooterGameMode::HandleRetry()
 {
-	if (Phase != EShooterPhase::StageClear && Phase != EShooterPhase::GameOver)
+	if (Phase != EShooterPhase::StageClear && Phase != EShooterPhase::GameOver && Phase != EShooterPhase::WaitingForStart)
 	{
 		return;
 	}
 	// レベルを読み直さずに最初のシーンからやり直す(VR で読み込み画面を挟まない)
-	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
-	{
-		GS->ResetAll();
-	}
-	if (AVRShooterPawn* Pawn = GetPlayerPawn())
-	{
-		Pawn->ResetHealth();
-	}
-	SceneIndex = 0;
-	StartCountdown();
+	StartStage();
 }
 
 #undef LOCTEXT_NAMESPACE

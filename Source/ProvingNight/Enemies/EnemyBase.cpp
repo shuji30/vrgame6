@@ -98,6 +98,11 @@ void AEnemyBase::DeactivateEnemy()
 	OnDeactivated.Broadcast(this);
 }
 
+void AEnemyBase::ClearLifeTime()
+{
+	GetWorldTimerManager().ClearTimer(LifeTimer);
+}
+
 void AEnemyBase::Retreat()
 {
 	DeactivateEnemy();

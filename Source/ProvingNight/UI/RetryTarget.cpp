@@ -47,6 +47,11 @@ void ARetryTarget::Show(bool bVisible)
 	SetActorEnableCollision(bVisible);
 }
 
+void ARetryTarget::SetLabel(const FText& Text)
+{
+	Label->SetText(Text);
+}
+
 bool ARetryTarget::ReceiveShot_Implementation(const FShotHitInfo& Hit)
 {
 	if (!bShown)
