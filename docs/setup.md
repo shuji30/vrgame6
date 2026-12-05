@@ -119,7 +119,7 @@ git push -u origin main
   - 起動するとログに `Starting MCP server on port 8000` と出て、`http://127.0.0.1:8000/mcp` で待ち受ける
 - [ ] Claude Code を再起動する(起動時に `.mcp.json` を読むため)。`/mcp` で `unreal-mcp` が「connected」になっていることを確かめる
 - [ ] Claude Code が Unreal MCP を使うあいだは、エディタを開いたままにする
-- [ ] Blender に公式の MCP サーバーを入れて接続する
+- [x] Blender に公式の MCP サーバーを入れて接続する(2026-12-06。Blender 5.3。アドオンは古い版なので、`uvx mcp-for-blender install-addon` で更新し、Blender でアドオンを入れ直す)
 - [ ] 接続確認として、Claude に UE で立方体を1つ置かせ、Blender で立方体を1つ作らせる
 
 クラウド(claude.ai/code やスマホ)の Claude Code ではエディタを操作できない。そのときは C++ のコードと手順書を受け取って、自分でビルドして試す。
