@@ -236,6 +236,7 @@ set_cdo(bp_scenery, {
     "rail_material": m_rail,
     "lane_line_material": glow_lane,
     "edge_line_material": glow_amber,
+    "signal_material": glow_red,
     "window_materials": [glow_cyan, glow_magenta, glow_amber, glow_cyan],
     "road_loop_sound": load("/Game/Audio/SW_Road_Loop"),
     "road_loop_volume": 0.45,
@@ -250,7 +251,8 @@ set_cdo(bp_gm, {
     "gun_stand_class": eal.load_blueprint_class("/Game/Weapons/BP_GunStand"),
     "default_pawn_class": eal.load_blueprint_class("/Game/Core/BP_VRShooterPawn"),
     # スコア板は道路の上、少し高めに(荷台の開口部から見える高さ)
-    "score_board_offset": unreal.Transform(location=[2500, 0, 450], rotation=[0, 0, 0], scale=[1, 1, 1]),
+    # 道路の真ん中をふさいで追跡車を隠さないよう、高めに上げる(設計書 23章)
+    "score_board_offset": unreal.Transform(location=[2500, 0, 800], rotation=[0, 0, 0], scale=[1, 1, 1]),
     "retry_target_offset": unreal.Transform(location=[500, 0, 120], rotation=[0, 0, 180], scale=[1, 1, 1]),
 })
 

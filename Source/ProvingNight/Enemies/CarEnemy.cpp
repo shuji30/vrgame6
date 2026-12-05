@@ -1,6 +1,8 @@
 #include "Enemies/CarEnemy.h"
 #include "Enemies/EnemyParts.h"
 #include "Enemies/EnemySpawner.h"
+#include "Stage/ScrollingScenery.h"
+#include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
@@ -84,6 +86,16 @@ void ACarEnemy::ActivateEnemy(const FEnemyActivation& Activation)
 	ApproachDuration = FMath::Max(0.1f, static_cast<float>(FVector::Dist(Activation.SpawnLocation, Activation.HoldLocation)) / FMath::Max(1.f, GetStats().MoveSpeed));
 	WeavePhase = FVector2D(FMath::FRandRange(0.f, 2.f * PI), FMath::FRandRange(0.f, 2.f * PI));
 	LastLocation = Activation.SpawnLocation;
+	LastLateral = Activation.SpawnLocation.Y;
+	// 追跡戦の流れる道路があれば、それに沿って走る(設計書 23章)
+	if (!Scenery.IsValid())
+	{
+		for (TActorIterator<AScrollingScenery> It(GetWorld()); It; ++It)
+		{
+			Scenery = *It;
+			break;
+		}
+	}
 
 	Super::ActivateEnemy(Activation);
 	MoveStartTime = GetWorld()->GetTimeSeconds();
@@ -120,23 +132,43 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 	};
 
 	FVector Next;
+	float WeaveFade = 1.f;
+	FVector Base = Hold;
 	if (bMoving)
 	{
 		// 追い上げ: 減速しながら近づき、揺れの動きへつなげる
 		const float A = FMath::Clamp(Elapsed / ApproachDuration, 0.f, 1.f);
 		const float Ease = FMath::InterpEaseOut(0.f, 1.f, A, 2.f);
+		Base = FMath::Lerp(ApproachStart, Hold, Ease);
 		// 追い上げの途中から蛇行を始める(半分を過ぎたら振れ幅いっぱい)
-		Next = FMath::Lerp(ApproachStart, Hold, Ease) + Weave(Elapsed) * FMath::Min(1.f, A * 2.f);
+		WeaveFade = FMath::Min(1.f, A * 2.f);
 		if (A >= 1.f)
 		{
 			bMoving = false;
 			GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ACarEnemy::ScheduleNextAttack, FirstAttackDelay, false);
 		}
 	}
-	else
+
+	if (const AScrollingScenery* Road = Scenery.Get())
 	{
-		Next = Hold + Weave(Elapsed);
+		// 道路に沿って走る: 荷台からの距離(X)と横のずれ(Y)を、曲がった道路の上の点に直す
+		const float Distance = Base.X + WeaveAmplitude.X * FMath::Sin(2.f * PI * WeaveFrequency.X * Elapsed + WeavePhase.X) * WeaveFade;
+		const float Lateral = Base.Y + WeaveAmplitude.Y * FMath::Sin(2.f * PI * WeaveFrequency.Y * Elapsed + WeavePhase.Y) * WeaveFade;
+		float RoadYaw = 0.f;
+		Road->GetRoadPoint(Distance, Lateral, Next, RoadYaw);
+		Next.Z = Hold.Z;
+		// 向き: 道路に沿い(前の -X がプレイヤーの方)、横へ動くときはその向きへ少しハンドルを切り、外側へ少し傾く
+		const float LateralSpeed = (Lateral - LastLateral) / DeltaSeconds;
+		LastLateral = Lateral;
+		LastLocation = Next;
+		const float Steer = FMath::Clamp(-LateralSpeed * 0.05f, -MaxSteerDegrees, MaxSteerDegrees);
+		const float Roll = FMath::Clamp(LateralSpeed * 0.015f, -MaxRollDegrees, MaxRollDegrees);
+		SetActorLocationAndRotation(Next, FRotator(0.f, RoadYaw + Steer, Roll));
+		SpinWheels(DeltaSeconds);
+		return true;
 	}
+
+	Next = Base + Weave(Elapsed) * WeaveFade;
 	Next.Z = Hold.Z;
 
 	// 向き: 前(-X)をプレイヤーへ。左右に動くときはその向きへ少し回り、外側へ少し傾く
@@ -148,13 +180,18 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 	const float Roll = FMath::Clamp(LocalVel.Y * 0.015f, -MaxRollDegrees, MaxRollDegrees);
 	SetActorLocationAndRotation(Next, FRotator(0.f, Look.Yaw + Steer, Roll));
 
+	SpinWheels(DeltaSeconds);
+	return true;
+}
+
+void ACarEnemy::SpinWheels(float DeltaSeconds)
+{
 	// 車輪を回す(背景が流れているので、止まっていても走っている見た目にする)
 	WheelAngle = FMath::Fmod(WheelAngle + WheelSpinDegrees * DeltaSeconds, 360.f);
 	for (UStaticMeshComponent* Wheel : Wheels)
 	{
 		Wheel->SetRelativeRotation(FRotator(0.f, 0.f, 90.f) + FRotator(-WheelAngle, 0.f, 0.f));
 	}
-	return true;
 }
 
 void ACarEnemy::PerformAttack()

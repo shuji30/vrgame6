@@ -6,6 +6,7 @@
 
 class UStaticMeshComponent;
 class UStaticMesh;
+class AScrollingScenery;
 
 /**
  * 追跡車(設計書 23章、テストステージ「追跡戦」)。屋根に銃座を載せた無人の警備車両。
@@ -88,6 +89,11 @@ protected:
 
 private:
 	void FireOneShot();
+	void SpinWheels(float DeltaSeconds);
+
+	/** 追跡戦の流れる道路(あれば道路に沿って走る) */
+	TWeakObjectPtr<AScrollingScenery> Scenery;
+	float LastLateral = 0.f;
 
 	bool bMoving = false;
 	FTimerHandle FirstAttackTimer;

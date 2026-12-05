@@ -148,6 +148,18 @@ void AVRShooterPawn::BeginPlay()
 	{
 		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: enabled"));
 		GetWorldTimerManager().SetTimer(AutoTestTimer, this, &AVRShooterPawn::AutoTestStep, AutoTestInterval, true, 2.f);
+		// -PNAutoTestShotEvery=秒: 一定の間隔で画面を撮る(流れる景色の確認用)
+		float ShotEvery = 0.f;
+		if (FParse::Value(FCommandLine::Get(), TEXT("PNAutoTestShotEvery="), ShotEvery) && ShotEvery > 0.f)
+		{
+			GetWorldTimerManager().SetTimer(AutoTestShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				if (APlayerController* PC = Cast<APlayerController>(GetController()))
+				{
+					PC->ConsoleCommand(TEXT("HighResShot 1"));
+				}
+			}), ShotEvery, true);
+		}
 	}
 #endif
 }
