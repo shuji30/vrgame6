@@ -51,7 +51,7 @@
 
 | 場所 | 項目 | 値 |
 | --- | --- | --- |
-| プラットフォーム → Windows → Targeted RHIs | Default RHI | **DirectX 11**(DirectX 12 だと VR プレビューで落ちる) |
+| プラットフォーム → Windows → Targeted RHIs | Default RHI | **DirectX 12**(既定のまま。VR プレビューで落ちるときだけ DirectX 11 を試す) |
 | エンジン → レンダリング → VR | Instanced Stereo | オン |
 | エンジン → レンダリング → Forward Renderer | Forward Shading | オン |
 | エンジン → レンダリング → Default Settings | Anti-Aliasing Method | MSAA(MSAA Count は 4x) |
@@ -60,12 +60,12 @@
 | プロジェクト → マップ&モード | エディタのスタートアップマップ / ゲームのデフォルトマップ | `L_XRTemplate` |
 
 - 反射メソッド(Reflection Method)が灰色で変えられないときは、そのまま(Screen Space)でよい。Forward Shading ではほぼ使われない
-- エディタが落ちて設定画面まで行けないときは、エディタを閉じてプロジェクトの `Config\DefaultEngine.ini` の末尾に次を追加する
+- DirectX 11 に切り替える必要があり、エディタが落ちて設定画面まで行けないときは、エディタを閉じてプロジェクトの `Config\DefaultEngine.ini` の末尾に次を追加する
   ```
   [/Script/WindowsTargetPlatform.WindowsTargetSettings]
   DefaultGraphicsRHI=DefaultGraphicsRHI_DX11
   ```
-- 画面左上に性能表示ツールを出していれば、`D3D11` と表示されることで切り替わったか確かめられる
+- 画面左上に性能表示ツールを出していれば、`D3D12` / `D3D11` の表示で、どちらで動いているか確かめられる
 
 ## 6. VR プレビューで確かめる
 
@@ -121,7 +121,7 @@ git push -u origin main
 | --- | --- | --- |
 | テンプレートを選んだのにコンテンツが空で、手が出ない | UE に「テンプレートと機能パック」が入っていない | 手順2の4で入れてから、プロジェクトを作り直す。あとから「機能を追加」で入れると失敗する |
 | 「VR プレビュー」が灰色で選べない | エディタ起動時に VR ランタイムが見つからなかった | Pimax Play を先に起動してからエディタを開く。RivaTuner などのツールを終了する |
-| VR プレビューで「GPU がクラッシュしているか、D3D デバイスが削除されています」と出て落ちる | DirectX 12 と、描画に割り込むツール(OpenKneeboard など)の衝突 | Default RHI を DirectX 11 にする。OpenKneeboard をオフにする |
+| VR プレビューで「GPU がクラッシュしているか、D3D デバイスが削除されています」と出て落ちる | DirectX 12 と、描画に割り込むツール(OpenKneeboard など)の衝突 | OpenKneeboard をオフにする。それでも落ちるときは Default RHI を DirectX 11 にする |
 | VR プレビュー中に突然落ちる | エディタを開いたまま OpenXR ランタイムを切り替えた、または使用中のランタイムを終了した | ランタイムを切り替えるときは、先にエディタを閉じる |
 | 最初の VR プレビューがカクカクする | 裏でシェーダーを作っている(初回は数百個、数分かかる) | 右下のシェーダーのコンパイルが終わるまで待つ |
 | Visual Studio のインストールで「UnrealEngineV1 をインストールできませんでした」 | 「Unreal Engine インストーラー」が Launcher を入れ直そうとした | その項目を外して「変更」で入れ直す |

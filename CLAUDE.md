@@ -15,7 +15,7 @@
 - エンジン: Unreal Engine 5.8 以降の安定版(開始時点の最新に固定し、途中で上げない)
 - 出発点: UE5 の VR テンプレート(5.8 では XR テンプレート。マップは `L_XRTemplate`)。手の追従、掴む仕組み、メニューを流用。ブループリントで作成し、C++ は21章のタスク1で追加する
 - XR: OpenXR プラグイン。開発機のランタイムは Pimax OpenXR(OpenKneeboard のレイヤーはオフ)。特定メーカーの SDK に依存しない
-- 描画 API: **DirectX 11**(DirectX 12 は VR プレビューで GPU エラーになり落ちる)。DirectX 12 に戻さない
+- 描画 API: **DirectX 12**(プロジェクト作成時の既定。2026-12-06 にユーザーが決定。VR プレビューが落ちたら、まず OpenKneeboard がオフか確かめ、それでも落ちるときだけ DirectX 11 を試す)
 - 入力: Enhanced Input
 - 実装: 基底クラスと射撃処理は C++、個別の銃・敵・演出は Blueprint
 - エフェクト: Niagara / データ: Data Asset / 保存: SaveGame
