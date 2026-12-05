@@ -2,11 +2,15 @@
 #include "Core/ShooterGameState.h"
 #include "Weapons/GunBase.h"
 #include "Weapons/Magazine.h"
+#include "Enemies/EnemyBase.h"
+#include "UI/RetryTarget.h"
+#include "Misc/CommandLine.h"
 #include "ProvingNight.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "UI/TextStyle.h"
 #include "MotionControllerComponent.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "EnhancedInputComponent.h"
@@ -83,6 +87,7 @@ AVRShooterPawn::AVRShooterPawn()
 	HealthText->SetHorizontalAlignment(EHTA_Center);
 	HealthText->SetTextRenderColor(FColor(80, 255, 120));
 	HealthText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TextStyle::ApplyUnlit(HealthText);
 
 	PauseText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("PauseText"));
 	PauseText->SetupAttachment(Camera);
@@ -94,6 +99,7 @@ AVRShooterPawn::AVRShooterPawn()
 	PauseText->SetTextRenderColor(FColor(0, 220, 255));
 	PauseText->SetVisibility(false);
 	PauseText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TextStyle::ApplyUnlit(PauseText);
 
 	// 設計書 3章の割り当て。画面で試すためのキーも並べる
 	LeftGripKeys = { EKeys::Vive_Left_Grip_Click };
@@ -133,7 +139,89 @@ void AVRShooterPawn::BeginPlay()
 	}
 
 	ResetHealth();
+
+#if !UE_BUILD_SHIPPING
+	if (bDesktopMode && FParse::Param(FCommandLine::Get(), TEXT("PNAutoTest")))
+	{
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: enabled"));
+		GetWorldTimerManager().SetTimer(AutoTestTimer, this, &AVRShooterPawn::AutoTestStep, AutoTestInterval, true, 2.f);
+	}
+#endif
 }
+
+#if !UE_BUILD_SHIPPING
+void AVRShooterPawn::AutoTestStep()
+{
+	if (!HeldGun)
+	{
+		HandleGrip(bLeftHanded);
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab %s"), HeldGun ? TEXT("ok") : TEXT("failed"));
+		return;
+	}
+
+	// -PNAutoTestPassive: 撃たずに見ているだけ(被弾と GAME OVER の確認)。途中で画面を撮る
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestPassive")))
+	{
+		static int32 Steps = 0;
+		++Steps;
+		if (Steps == 25 || Steps == 45)
+		{
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				PC->ConsoleCommand(TEXT("HighResShot 1"));
+			}
+		}
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: health %.0f"), Health);
+		return;
+	}
+
+	// 狙う相手: 出ている敵の中で一番近いもの。なければ再挑戦の標的
+	AActor* Target = nullptr;
+	float BestDist = TNumericLimits<float>::Max();
+	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsActive())
+		{
+			const float Dist = FVector::Dist(It->GetActorLocation(), GetActorLocation());
+			if (Dist < BestDist)
+			{
+				BestDist = Dist;
+				Target = *It;
+			}
+		}
+	}
+	if (!Target)
+	{
+		for (TActorIterator<ARetryTarget> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsHidden())
+			{
+				Target = *It;
+			}
+		}
+	}
+	if (!Target)
+	{
+		return;
+	}
+
+	if (HeldGun->GetAmmo() <= 0)
+	{
+		OnDesktopReload(FInputActionValue());
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: reload"));
+		return;
+	}
+
+	// 目と銃を相手に向けて撃つ
+	const FVector Aim = Target->GetActorLocation();
+	if (AController* C = GetController())
+	{
+		C->SetControlRotation((Aim - Camera->GetComponentLocation()).Rotation());
+	}
+	HeldGun->SetActorRotation((Aim - HeldGun->GetActorLocation()).Rotation());
+	HeldGun->Fire();
+}
+#endif
 
 UInputAction* AVRShooterPawn::MakeAction(const TCHAR* Name, const TArray<FKey>& Keys, bool bAxis2D)
 {

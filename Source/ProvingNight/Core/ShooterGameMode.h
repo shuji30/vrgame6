@@ -75,7 +75,7 @@ protected:
 
 	/** レベルに置いていないときの位置(プレイヤーの立ち位置からの相対、cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
-	FTransform ScoreBoardOffset = FTransform(FRotator::ZeroRotator, FVector(2200.f, 0.f, 450.f));
+	FTransform ScoreBoardOffset = FTransform(FRotator::ZeroRotator, FVector(2500.f, 0.f, 500.f));
 
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
 	FTransform GunStandOffset = FTransform(FRotator::ZeroRotator, FVector(35.f, 0.f, 0.f));

@@ -183,6 +183,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	float DesktopLookSensitivity = 1.f;
 
+	/** 確認用の自動射撃の間隔(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (ClampMin = "0.05"))
+	float AutoTestInterval = 0.4f;
+
 private:
 	UInputAction* MakeAction(const TCHAR* Name, const TArray<FKey>& Keys, bool bAxis2D = false);
 
@@ -194,6 +198,12 @@ private:
 	void UpdateDamageVignette();
 	void CheckMagazineInsert();
 	void StopHaptics();
+
+#if !UE_BUILD_SHIPPING
+	/** 確認用: -PNAutoTest を付けて HMD なしで起動すると、銃を掴んで出ている敵を順に撃つ */
+	void AutoTestStep();
+	FTimerHandle AutoTestTimer;
+#endif
 
 	// 入力ハンドラ
 	void OnGripLeft(const FInputActionValue& Value);

@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "UI/TextStyle.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -93,6 +94,7 @@ AGunBase::AGunBase()
 	AmmoText->SetWorldSize(2.5f);
 	AmmoText->SetTextRenderColor(FColor(0, 220, 255));
 	AmmoText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TextStyle::ApplyUnlit(AmmoText);
 
 	MagazineClass = AMagazine::StaticClass();
 }

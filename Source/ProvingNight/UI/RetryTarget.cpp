@@ -2,6 +2,7 @@
 #include "Enemies/EnemyParts.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "UI/TextStyle.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -26,6 +27,7 @@ ARetryTarget::ARetryTarget()
 	Label->SetText(FText::FromString(TEXT("SHOOT TO RETRY")));
 	Label->SetTextRenderColor(FColor(0, 220, 255));
 	Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	TextStyle::ApplyUnlit(Label);
 }
 
 void ARetryTarget::BeginPlay()

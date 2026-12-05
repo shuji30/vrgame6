@@ -2,6 +2,7 @@
 #include "Core/ShooterGameState.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "UI/TextStyle.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -19,7 +20,7 @@ namespace
 		Text->SetVerticalAlignment(EVRTA_TextCenter);
 		Text->SetWorldSize(Size);
 		Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Text->CastShadow = false;
+		TextStyle::ApplyUnlit(Text);
 		return Text;
 	}
 }
@@ -35,16 +36,16 @@ AScoreBoard::AScoreBoard()
 	Panel->SetupAttachment(GetRootComponent());
 	Panel->SetStaticMesh(CubeFinder.Object);
 	Panel->SetMaterial(0, MatFinder.Object);
-	// 幅8m × 高さ4m の暗い板(白一色の広い面は避ける)
-	Panel->SetRelativeScale3D(FVector(0.2f, 8.f, 4.f));
+	// 幅12m × 高さ6m の暗い板(白一色の広い面は避ける)
+	Panel->SetRelativeScale3D(FVector(0.2f, 12.f, 6.f));
 	Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	// 20m 先から読める大きさ
-	HeadlineText = MakeText(this, TEXT("HeadlineText"), GetRootComponent(), 70.f, 110.f);
-	MessageText = MakeText(this, TEXT("MessageText"), GetRootComponent(), 28.f, 30.f);
-	ScoreText = MakeText(this, TEXT("ScoreText"), GetRootComponent(), 45.f, -50.f);
-	ComboText = MakeText(this, TEXT("ComboText"), GetRootComponent(), 30.f, -110.f);
-	LastScoreText = MakeText(this, TEXT("LastScoreText"), GetRootComponent(), 30.f, -160.f);
+	HeadlineText = MakeText(this, TEXT("HeadlineText"), GetRootComponent(), 130.f, 180.f);
+	MessageText = MakeText(this, TEXT("MessageText"), GetRootComponent(), 50.f, 60.f);
+	ScoreText = MakeText(this, TEXT("ScoreText"), GetRootComponent(), 80.f, -50.f);
+	ComboText = MakeText(this, TEXT("ComboText"), GetRootComponent(), 55.f, -150.f);
+	LastScoreText = MakeText(this, TEXT("LastScoreText"), GetRootComponent(), 55.f, -230.f);
 }
 
 void AScoreBoard::BeginPlay()
