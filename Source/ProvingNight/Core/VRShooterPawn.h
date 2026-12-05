@@ -8,6 +8,7 @@
 class UCameraComponent;
 class USphereComponent;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UTextRenderComponent;
 class UMotionControllerComponent;
 class UInputAction;
@@ -77,11 +78,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Desktop")
 	TObjectPtr<USceneComponent> DesktopRightHand;
 
+	/** 手のモデル(XR テンプレートの手を仮に使う) */
 	UPROPERTY(VisibleAnywhere, Category = "VR")
-	TObjectPtr<UStaticMeshComponent> LeftHandMesh;
+	TObjectPtr<USkeletalMeshComponent> LeftHandMesh;
 
 	UPROPERTY(VisibleAnywhere, Category = "VR")
-	TObjectPtr<UStaticMeshComponent> RightHandMesh;
+	TObjectPtr<USkeletalMeshComponent> RightHandMesh;
 
 	/** 利き手でない側の手首の体力表示(設計書 5章) */
 	UPROPERTY(VisibleAnywhere, Category = "UI")
@@ -183,6 +185,40 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	float DesktopLookSensitivity = 1.f;
 
+	/**
+	 * 入力割り当てのアセット。VR(OpenXR)ではプロジェクト設定の Default Mapping Contexts に登録したアセットでないと
+	 * コントローラーの入力が届かないため、VR で遊ぶときは必ず設定する。未設定ならキーの配列から起動時に作る(画面での確認用)
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputMappingContext> InputMapping;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> GripLeftAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> GripRightAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> TriggerLeftAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> TriggerRightAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> TrackpadLeftAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> TrackpadRightAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> MenuAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> DesktopReloadAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> DesktopLookAction;
+
 	/** 確認用の自動射撃の間隔(秒) */
 	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (ClampMin = "0.05"))
 	float AutoTestInterval = 0.4f;
@@ -224,6 +260,7 @@ private:
 	void HandleTrackpad(bool bLeftHand);
 	bool IsDominant(bool bLeftHand) const { return bLeftHand == bLeftHanded; }
 
+	/** 実際に使う割り当て(アセットか、起動時に作ったもの) */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MappingContext;
 

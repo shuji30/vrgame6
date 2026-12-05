@@ -9,6 +9,8 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/TextRenderComponent.h"
 #include "UI/TextStyle.h"
 #include "MotionControllerComponent.h"
@@ -48,37 +50,37 @@ AVRShooterPawn::AVRShooterPawn()
 	HeadCollision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
 	HeadCollision->SetGenerateOverlapEvents(true);
 
-	// Aim ポーズ: X がコントローラーの指す向き
+	// Grip ポーズ(握った手の位置と向き)。XR テンプレートと同じく、手のモデルと掴んだ銃をここに付ける
 	LeftController = CreateDefaultSubobject<UMotionControllerComponent>(TEXT("LeftController"));
 	LeftController->SetupAttachment(VROrigin);
-	LeftController->SetTrackingMotionSource(TEXT("LeftAim"));
+	LeftController->SetTrackingMotionSource(TEXT("LeftGrip"));
 
 	RightController = CreateDefaultSubobject<UMotionControllerComponent>(TEXT("RightController"));
 	RightController->SetupAttachment(VROrigin);
-	RightController->SetTrackingMotionSource(TEXT("RightAim"));
+	RightController->SetTrackingMotionSource(TEXT("RightGrip"));
 
 	DesktopLeftHand = CreateDefaultSubobject<USceneComponent>(TEXT("DesktopLeftHand"));
 	DesktopLeftHand->SetupAttachment(Camera);
 	DesktopRightHand = CreateDefaultSubobject<USceneComponent>(TEXT("DesktopRightHand"));
 	DesktopRightHand->SetupAttachment(Camera);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	auto MakeHand = [&](const TCHAR* Name, USceneComponent* Parent)
+	// 手のモデル: XR テンプレートの手。位置合わせはテンプレートの BP_XRPawn と同じ値
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> LeftHandFinder(TEXT("/Game/XRMannequins/Meshes/SKM_MannyXR_left.SKM_MannyXR_left"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> RightHandFinder(TEXT("/Game/XRMannequins/Meshes/SKM_MannyXR_right.SKM_MannyXR_right"));
+	auto MakeHand = [this](const TCHAR* Name, USceneComponent* Parent, USkeletalMesh* Mesh)
 	{
-		UStaticMeshComponent* Hand = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		USkeletalMeshComponent* Hand = CreateDefaultSubobject<USkeletalMeshComponent>(Name);
 		Hand->SetupAttachment(Parent);
-		Hand->SetStaticMesh(CubeFinder.Object);
-		Hand->SetMaterial(0, MatFinder.Object);
-		// 仮の手: 握りこぶし大の箱
-		Hand->SetRelativeScale3D(FVector(0.09f, 0.05f, 0.09f));
-		Hand->SetRelativeLocation(FVector(-6.f, 0.f, -4.f));
+		Hand->SetSkeletalMesh(Mesh);
 		Hand->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Hand->SetGenerateOverlapEvents(false);
 		Hand->CastShadow = false;
 		return Hand;
 	};
-	LeftHandMesh = MakeHand(TEXT("LeftHandMesh"), LeftController);
-	RightHandMesh = MakeHand(TEXT("RightHandMesh"), RightController);
+	LeftHandMesh = MakeHand(TEXT("LeftHandMesh"), LeftController, LeftHandFinder.Object);
+	RightHandMesh = MakeHand(TEXT("RightHandMesh"), RightController, RightHandFinder.Object);
+	LeftHandMesh->SetRelativeLocationAndRotation(FVector(-2.98f, -3.5f, 4.56f), FRotator(-25.f, -180.f, 90.f));
+	RightHandMesh->SetRelativeLocationAndRotation(FVector(-2.98f, 3.5f, 4.56f), FRotator(25.f, 0.f, 90.f));
 
 	HealthText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("HealthText"));
 	HealthText->SetupAttachment(LeftController);
@@ -246,19 +248,38 @@ void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 		return;
 	}
 
-	// 割り当ては Pawn の設定(キーの配列)から作る。他のコントローラーはキーを足せば使える
+	UInputAction* GripL = GripLeftAction;
+	UInputAction* GripR = GripRightAction;
+	UInputAction* TriggerL = TriggerLeftAction;
+	UInputAction* TriggerR = TriggerRightAction;
+	UInputAction* PadL = TrackpadLeftAction;
+	UInputAction* PadR = TrackpadRightAction;
+	UInputAction* Menu = MenuAction;
+	UInputAction* Reload = DesktopReloadAction;
+	UInputAction* Look = DesktopLookAction;
+
 	CreatedActions.Reset();
-	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ProvingNight"));
-	UInputAction* GripL = MakeAction(TEXT("IA_Grip_Left"), LeftGripKeys);
-	UInputAction* GripR = MakeAction(TEXT("IA_Grip_Right"), RightGripKeys);
-	UInputAction* TriggerL = MakeAction(TEXT("IA_Trigger_Left"), LeftTriggerKeys);
-	UInputAction* TriggerR = MakeAction(TEXT("IA_Trigger_Right"), RightTriggerKeys);
-	UInputAction* PadL = MakeAction(TEXT("IA_Trackpad_Left"), LeftTrackpadKeys);
-	UInputAction* PadR = MakeAction(TEXT("IA_Trackpad_Right"), RightTrackpadKeys);
-	UInputAction* Menu = MakeAction(TEXT("IA_Menu"), MenuKeys);
-	Menu->bTriggerWhenPaused = true;
-	UInputAction* Reload = MakeAction(TEXT("IA_DesktopReload"), DesktopReloadKeys);
-	UInputAction* Look = MakeAction(TEXT("IA_DesktopLook"), { EKeys::Mouse2D }, true);
+	if (InputMapping && GripL && GripR && TriggerL && TriggerR && PadL && PadR && Menu && Reload && Look)
+	{
+		// VR 用: アセットの割り当てを使う
+		MappingContext = InputMapping;
+	}
+	else
+	{
+		// アセットがないとき(画面での確認用): Pawn の設定(キーの配列)から作る。VR のコントローラーには届かない
+		UE_LOG(LogProvingNight, Warning, TEXT("Input assets are not set on %s. VR controller input will not work."), *GetClass()->GetName());
+		MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ProvingNight_Runtime"));
+		GripL = MakeAction(TEXT("IA_Grip_Left"), LeftGripKeys);
+		GripR = MakeAction(TEXT("IA_Grip_Right"), RightGripKeys);
+		TriggerL = MakeAction(TEXT("IA_Trigger_Left"), LeftTriggerKeys);
+		TriggerR = MakeAction(TEXT("IA_Trigger_Right"), RightTriggerKeys);
+		PadL = MakeAction(TEXT("IA_Trackpad_Left"), LeftTrackpadKeys);
+		PadR = MakeAction(TEXT("IA_Trackpad_Right"), RightTrackpadKeys);
+		Menu = MakeAction(TEXT("IA_Menu"), MenuKeys);
+		Menu->bTriggerWhenPaused = true;
+		Reload = MakeAction(TEXT("IA_DesktopReload"), DesktopReloadKeys);
+		Look = MakeAction(TEXT("IA_DesktopLook"), { EKeys::Mouse2D }, true);
+	}
 
 	Input->BindAction(GripL, ETriggerEvent::Started, this, &AVRShooterPawn::OnGripLeft);
 	Input->BindAction(GripR, ETriggerEvent::Started, this, &AVRShooterPawn::OnGripRight);
@@ -276,7 +297,7 @@ void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 		{
-			Subsystem->ClearAllMappings();
+			// プロジェクト設定で登録済みなら同じものを重ねて足すだけ(優先度の更新)
 			Subsystem->AddMappingContext(MappingContext, 0);
 		}
 	}
@@ -325,7 +346,7 @@ void AVRShooterPawn::HandleGrip(bool bLeftHand)
 	{
 		HeldGun = Gun;
 		Gun->SetOwner(this);
-		Gun->Grab(Hand, GetControllerHand(true));
+		Gun->Grab(Hand, GetControllerHand(true), !bDesktopMode);
 	}
 }
 

@@ -158,7 +158,7 @@ FVector AGunBase::GetSupportGripLocation() const
 	return SupportGrip->GetComponentLocation();
 }
 
-void AGunBase::Grab(USceneComponent* Hand, EControllerHand InHand)
+void AGunBase::Grab(USceneComponent* Hand, EControllerHand InHand, bool bUseHandGrip)
 {
 	if (!Hand)
 	{
@@ -167,8 +167,8 @@ void AGunBase::Grab(USceneComponent* Hand, EControllerHand InHand)
 	HeldBy = Hand;
 	HeldHand = InHand;
 	AttachToComponent(Hand, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-	SetActorRelativeLocation(GripLocationOffset);
-	SetActorRelativeRotation(GripRotationOffset);
+	// 握る位置と向きが手に重なるよう、その逆変換を手からの相対位置にする
+	SetActorRelativeTransform(bUseHandGrip ? FTransform(HandGripRotation, HandGripLocation).Inverse() : FTransform::Identity);
 	PlayHaptic(GetData()->DryFireHapticAmplitude, GetData()->FireHapticDuration);
 	OnGrabbed.Broadcast(this);
 }

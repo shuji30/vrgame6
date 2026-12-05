@@ -24,8 +24,8 @@ class PROVINGNIGHT_API AGunBase : public AActor
 public:
 	AGunBase();
 
-	/** 手に持つ。Hand はモーションコントローラー(HMD がないときは画面用の手) */
-	void Grab(USceneComponent* Hand, EControllerHand InHand);
+	/** 手に持つ。Hand はモーションコントローラー(HMD がないときは画面用の手)。bUseHandGrip が false なら向きを補正しない */
+	void Grab(USceneComponent* Hand, EControllerHand InHand, bool bUseHandGrip = true);
 
 	/** 手から放して置き場所に戻す */
 	void Release();
@@ -116,12 +116,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Gun")
 	TSubclassOf<AMagazine> MagazineClass;
 
-	/** モーションコントローラー(Aim ポーズ。X が指す向き)に対する持ち方の補正。実機で合わせる */
+	/**
+	 * 手(コントローラーの Grip ポーズ)が銃のどこを、どの向きで握るか(銃の座標で)。掴むと、この位置と向きが手に重なる。
+	 * 初期値は XR テンプレートのピストルの掴み位置(握りに対して 85° 起こす)を、この銃の向き(X が銃口)に換算したもの。実機で合わせる
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun")
-	FRotator GripRotationOffset = FRotator::ZeroRotator;
+	FRotator HandGripRotation = FRotator(85.f, 0.f, 0.f);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gun")
-	FVector GripLocationOffset = FVector::ZeroVector;
+	FVector HandGripLocation = FVector(-1.f, 0.f, -3.f);
 
 	/** マズルフラッシュの明るさ */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")

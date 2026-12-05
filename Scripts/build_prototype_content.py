@@ -120,9 +120,49 @@ da_stage.set_editor_property("stage_name", "STAGE 1")
 da_stage.set_editor_property("scenes", [scene1, scene2, scene3])
 eal.save_loaded_asset(da_stage)
 
+# ---------- 入力割り当て(3章)。VR(OpenXR)ではアセットを Default Mapping Contexts に登録しないと入力が届かない ----------
+INPUT = "/Game/Core/Input"
+ACTIONS = {
+    # 名前: (Pawn のプロパティ名, キー, 2D 軸か, ポーズ中も受けるか)
+    "IA_Grip_Left": ("grip_left_action", ["Vive_Left_Grip_Click"], False, False),
+    "IA_Grip_Right": ("grip_right_action", ["Vive_Right_Grip_Click", "G", "RightMouseButton"], False, False),
+    "IA_Trigger_Left": ("trigger_left_action", ["Vive_Left_Trigger_Click", "F"], False, False),
+    "IA_Trigger_Right": ("trigger_right_action", ["Vive_Right_Trigger_Click", "LeftMouseButton", "SpaceBar"], False, False),
+    "IA_Trackpad_Left": ("trackpad_left_action", ["Vive_Left_Trackpad_Click"], False, False),
+    "IA_Trackpad_Right": ("trackpad_right_action", ["Vive_Right_Trackpad_Click", "E"], False, False),
+    "IA_Menu": ("menu_action", ["Vive_Left_Menu_Click", "Vive_Right_Menu_Click", "P"], False, True),
+    "IA_DesktopReload": ("desktop_reload_action", ["R"], False, False),
+    "IA_DesktopLook": ("desktop_look_action", ["Mouse2D"], True, False),
+}
+def make_key(name):
+    # FKey はコンストラクタで名前を渡せないので、文字列から読み込ませて有効か確かめる
+    for text in (name, f'(KeyName="{name}")'):
+        k = unreal.Key()
+        k.import_text(text)
+        if unreal.InputLibrary.key_is_valid(k):
+            return k
+    raise RuntimeError(f"invalid key: {name}")
+
+
+imc = ensure_data_asset("IMC_ProvingNight", INPUT, unreal.InputMappingContext)
+imc.unmap_all()
+pawn_props = {"input_mapping": imc}
+for name, (prop, keys, axis2d, when_paused) in ACTIONS.items():
+    ia = ensure_data_asset(name, INPUT, unreal.InputAction)
+    ia.set_editor_property("value_type", unreal.InputActionValueType.AXIS2D if axis2d else unreal.InputActionValueType.BOOLEAN)
+    ia.set_editor_property("trigger_when_paused", when_paused)
+    eal.save_loaded_asset(ia)
+    for key in keys:
+        imc.map_key(ia, make_key(key))
+    pawn_props[prop] = ia
+eal.save_loaded_asset(imc)
+
+bp_pawn = ensure_blueprint("BP_VRShooterPawn", "/Game/Core", unreal.VRShooterPawn)
+set_cdo(bp_pawn, pawn_props)
+
 # ---------- GameMode ----------
 bp_gm = ensure_blueprint("BP_ShooterGameMode", "/Game/Core", unreal.ShooterGameMode)
-set_cdo(bp_gm, {"stage_data": da_stage, "gun_stand_class": bp_class(bp_stand)})
+set_cdo(bp_gm, {"stage_data": da_stage, "gun_stand_class": bp_class(bp_stand), "default_pawn_class": bp_class(bp_pawn)})
 
 # ---------- 射撃場マップ(11章: 正面に腰の高さの遮蔽物) ----------
 MAP = "/Game/Maps/L_ProvingRange"
