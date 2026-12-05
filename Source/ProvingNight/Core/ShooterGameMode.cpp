@@ -48,6 +48,21 @@ void AShooterGameMode::StartMusic()
 	MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, MusicVolume, 1.f, 0.f, nullptr, false, false);
 }
 
+void AShooterGameMode::UpdateMusicForScene()
+{
+	if (!MusicComponent || !StageData)
+	{
+		return;
+	}
+	const bool bBoss = Phase == EShooterPhase::Playing && StageData->Scenes.IsValidIndex(SceneIndex) && StageData->Scenes[SceneIndex].bBossScene;
+	USoundBase* Wanted = (bBoss && BossMusic) ? BossMusic.Get() : Music.Get();
+	if (Wanted && MusicComponent->Sound != Wanted)
+	{
+		MusicComponent->SetSound(Wanted);
+		MusicComponent->Play();
+	}
+}
+
 namespace
 {
 	template <typename T>
@@ -133,6 +148,20 @@ void AShooterGameMode::HandleGunGrabbed(AGunBase* Gun)
 		return;
 	}
 	SceneIndex = 0;
+#if !UE_BUILD_SHIPPING
+	// 確認用: -PNAutoTestBoss なら最初のボス戦から始める
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestBoss")))
+	{
+		for (int32 i = 0; i < StageData->Scenes.Num(); ++i)
+		{
+			if (StageData->Scenes[i].bBossScene)
+			{
+				SceneIndex = i;
+				break;
+			}
+		}
+	}
+#endif
 	if (AShooterGameState* GS = GetGameState<AShooterGameState>())
 	{
 		GS->ResetAll();
@@ -183,6 +212,7 @@ void AShooterGameMode::BeginScene()
 	{
 		Spawner->StartScene(StageData->Scenes[SceneIndex], Pawn);
 	}
+	UpdateMusicForScene();
 }
 
 void AShooterGameMode::HandleSceneCleared()
@@ -248,6 +278,7 @@ void AShooterGameMode::HandlePlayerDefeated()
 void AShooterGameMode::ShowResult(bool bCleared)
 {
 	Phase = bCleared ? EShooterPhase::StageClear : EShooterPhase::GameOver;
+	UpdateMusicForScene();
 	GetWorldTimerManager().ClearTimer(CountdownTimer);
 	if (Spawner)
 	{

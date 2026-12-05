@@ -181,6 +181,41 @@ void AEnemySpawner::TickSpawn()
 	}
 }
 
+AEnemyBase* AEnemySpawner::SpawnExtraEnemy(TSubclassOf<AEnemyBase> EnemyClass, float AngleDegrees, float SpawnDistance, float HoldDistance, float Height)
+{
+	AEnemyBase* Enemy = AcquireEnemy(EnemyClass);
+	if (!Enemy)
+	{
+		return nullptr;
+	}
+	FEnemyActivation Activation;
+	Activation.SpawnLocation = ToWorld(AngleDegrees, SpawnDistance, Height);
+	Activation.HoldLocation = HoldDistance > 0.f ? ToWorld(AngleDegrees, HoldDistance, Height) : Activation.SpawnLocation;
+	Activation.Player = PlayerActor;
+	Activation.Spawner = this;
+	Enemy->ActivateEnemy(Activation);
+	return Enemy;
+}
+
+void AEnemySpawner::DestroyOtherEnemies(AEnemyBase* Except)
+{
+	for (AEnemyBase* Enemy : EnemyPool)
+	{
+		if (Enemy && Enemy != Except && Enemy->IsActive())
+		{
+			PlayExplosion(Enemy->GetActorLocation(), FLinearColor(0.25f, 0.27f, 0.3f), 1.3f);
+			Enemy->DeactivateEnemy();
+		}
+	}
+	for (AEnemyProjectile* Projectile : ProjectilePool)
+	{
+		if (Projectile)
+		{
+			Projectile->Deactivate();
+		}
+	}
+}
+
 void AEnemySpawner::PrewarmPool(TSubclassOf<AEnemyBase> EnemyClass)
 {
 	int32 Existing = 0;

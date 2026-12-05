@@ -54,6 +54,10 @@ struct FStageSceneDefinition
 	/** 上から順に出す */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
 	TArray<FEnemySpawnEntry> Entries;
+
+	/** ボス戦(BGM をボス戦の曲に替える。設計書 15章) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
+	bool bBossScene = false;
 };
 
 /** ステージ1つ分の定義(設計書 7章・11章) */

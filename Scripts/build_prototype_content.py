@@ -76,6 +76,14 @@ set_cdo(bp_drone, {"enemy_data": da_drone})
 target_cls = bp_class(bp_target)
 drone_cls = bp_class(bp_drone)
 
+# ボス(15章)。値は C++ の初期値(体力1000、得点5000)。光る部品の材質は弾の軌跡の材質(import_handgun_model.py が作る)
+bp_boss = ensure_blueprint("BP_BossDrone", "/Game/Enemies", unreal.BossDrone)
+boss_props = {"escort_class": drone_cls}
+if eal.does_asset_exist("/Game/Weapons/Materials/M_Tracer"):
+    boss_props["glow_material"] = eal.load_asset("/Game/Weapons/Materials/M_Tracer")
+set_cdo(bp_boss, boss_props)
+boss_cls = bp_class(bp_boss)
+
 # ---------- ステージ1(11章。タレット・青い標的・武器箱・ボスはアルファで足す) ----------
 def entry(cls, angle, dist, height, delay, hold=0.0):
     e = unreal.EnemySpawnEntry()
@@ -121,7 +129,10 @@ scene2 = scene("SCENE 2", 7, build_entries(2, 10, 8, (0.25, 0.6)))
 scene3 = scene("SCENE 3", 9, build_entries(3, 8, 12, (0.2, 0.5)))
 da_stage = ensure_data_asset("DA_Stage1", "/Game/Data", unreal.StageDataAsset)
 da_stage.set_editor_property("stage_name", "STAGE 1")
-da_stage.set_editor_property("scenes", [scene1, scene2, scene3])
+# ボス戦(15章): 24m 奥から降りてきて 15m 先の高さ3.5m で止まる。護衛のドローンはボスが段階2と3で呼ぶ
+scene_boss = scene("BOSS", 3, [entry(boss_cls, 0, 2400, 350, 1.0, hold=1500)])
+scene_boss.set_editor_property("boss_scene", True)
+da_stage.set_editor_property("scenes", [scene1, scene2, scene3, scene_boss])
 eal.save_loaded_asset(da_stage)
 
 # ---------- 入力割り当て(3章)。VR(OpenXR)ではアセットを Default Mapping Contexts に登録しないと入力が届かない ----------

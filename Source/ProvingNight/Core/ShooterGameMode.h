@@ -89,6 +89,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
 	TObjectPtr<USoundBase> Music;
 
+	/** ボス戦の BGM。未設定なら通常の BGM のまま */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
+	TObjectPtr<USoundBase> BossMusic;
+
 	/** BGM の音量(設計書 15章の初期値 60) */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound", meta = (ClampMin = "0", ClampMax = "1"))
 	float MusicVolume = 0.6f;
@@ -96,6 +100,8 @@ protected:
 private:
 	void SetupActors();
 	void StartMusic();
+	/** 今のシーンに合った BGM に替える(同じ曲なら何もしない) */
+	void UpdateMusicForScene();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> MusicComponent;

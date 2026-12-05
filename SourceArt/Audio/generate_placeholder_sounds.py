@@ -309,3 +309,51 @@ hiss *= np.minimum(1, t / 0.02) * np.exp(-t / 0.3)
 whoosh = sweep(L, 900, 250) * np.exp(-t / 0.25) * 0.25          # 遠ざかるにつれて低くなる
 missile = np.tanh((burst + hiss * 0.7 + whoosh) * 1.4)
 save("SW_Missile_Launch", fade_out(missile, 0.1), peak_db=-1)
+
+
+# ---------- ボス戦の BGM(設計書 15章): 150BPM、8小節でループする緊迫した曲 ----------
+# 乱数は専用のものを使う(前の音を変えないため)
+boss_rng = np.random.default_rng(150)
+def boss_noise(sec): return boss_rng.uniform(-1, 1, int(SR * sec))
+BPM = 150
+BEAT = 60 / BPM
+BARS = 8
+N = int(SR * BEAT * 4 * BARS)
+mix = np.zeros(N)
+
+# コード進行: Em - C - D - B(和声的短音階の B で緊張させる)を2周
+roots = [52, 48, 50, 47] * 2
+chords = {52: [52, 55, 59], 48: [48, 52, 55], 50: [50, 54, 57], 47: [47, 51, 54]}
+kick = sweep(0.25, 170, 38) * env_exp(0.25, 0.07)
+snare = (highpass(boss_noise(0.22), 1500) * 0.9 + np.sin(2 * np.pi * 180 * t_axis(0.22)) * 0.5) * env_exp(0.22, 0.06)
+hat = highpass(boss_noise(0.04), 8000) * env_exp(0.04, 0.008)
+
+for bar, root in enumerate(roots):
+    b0 = bar * 4 * BEAT
+    for beat in range(4):
+        place(kick * 1.0, b0 + beat * BEAT)
+        if beat == 2:
+            place(kick * 0.7, b0 + beat * BEAT + BEAT / 2)   # 3拍目の裏にも踏む
+        if beat in (1, 3):
+            place(snare * 0.55, b0 + beat * BEAT)
+    for e8 in range(8):
+        place(hat * (0.2 if e8 % 2 else 0.12), b0 + e8 * BEAT / 2)
+        # ベース: 8分音符でオクターブを行き来する
+        f = hz(root - 24 + (12 if e8 % 2 else 0))
+        place(note(f, BEAT / 2 * 0.9, "saw", decay=0.1, cutoff=650) * 0.6, b0 + e8 * BEAT / 2)
+    tones = chords[root]
+    # 小節の頭に、和音を短く強く鳴らす(ブラスの代わり)
+    stab = sum(note(hz(m + 12), BEAT * 0.9, "saw", decay=0.25, cutoff=2200) for m in tones) / 3
+    place(stab * 0.32, b0)
+    # 警報のように上下する高い音(半音で行き来する)
+    for q in range(4):
+        m = tones[0] + 24 + (1 if q % 2 else 0)
+        place(note(hz(m), BEAT * 0.85, "square", decay=0.3, cutoff=2600) * 0.07, b0 + q * BEAT)
+    pad = sum(note(hz(m), 4 * BEAT, "saw", cutoff=800) for m in tones) / 3
+    place(pad * 0.13, b0)
+    # 4小節ごとの終わりに、スネアの連打
+    if bar % 4 == 3:
+        for k in range(8):
+            place(snare * (0.2 + 0.05 * k), b0 + 2 * BEAT + k * BEAT / 4)
+
+save("BGM_Boss_Loop", mix, peak_db=-3)

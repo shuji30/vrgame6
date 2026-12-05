@@ -7,6 +7,7 @@
 #include "UI/LevelTravelTarget.h"
 #include "Stage/ScrollingScenery.h"
 #include "Enemies/CarEnemy.h"
+#include "Enemies/BossDrone.h"
 #include "Misc/CommandLine.h"
 #include "ProvingNight.h"
 #include "Camera/CameraComponent.h"
@@ -273,6 +274,11 @@ void AVRShooterPawn::AutoTestStep()
 	// 当たり判定のある部品の中心を狙う(追跡車は原点が路面にある)
 	const FBox Bounds = Target->GetComponentsBoundingBox(false);
 	FVector Aim = Bounds.IsValid ? Bounds.GetCenter() : Target->GetActorLocation();
+	// ボスは今の段階の弱点を狙う
+	if (const ABossDrone* Boss = Cast<ABossDrone>(Target))
+	{
+		Aim = Boss->GetWeakpointLocation();
+	}
 	// -PNAutoTestTire: 追跡車はタイヤを狙う(横転の確認用)
 	if (const ACarEnemy* Car = Cast<ACarEnemy>(Target); Car && FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTire")))
 	{

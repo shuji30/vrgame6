@@ -208,7 +208,7 @@ float AEnemyBase::GetAttackWarningAlpha() const
 		return -1.f;
 	}
 	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - AttackWarningStart);
-	return FMath::Clamp(1.f - Elapsed / GetStats().AttackWarningTime, 0.f, 1.f);
+	return FMath::Clamp(1.f - Elapsed / FMath::Max(0.1f, GetAttackWarningTime()), 0.f, 1.f);
 }
 
 void AEnemyBase::Tick(float DeltaSeconds)

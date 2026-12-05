@@ -71,6 +71,9 @@ protected:
 	/** 縮み切った瞬間の攻撃。子クラスで書く */
 	virtual void PerformAttack() {}
 
+	/** ロックオンサイトの猶予(秒)。ボスのように段階で変えるときは子クラスで書き換える */
+	virtual float GetAttackWarningTime() const { return GetStats().AttackWarningTime; }
+
 	/** 移動を Tick で進めるとき true を返す */
 	virtual bool UpdateMovement(float DeltaSeconds) { return false; }
 

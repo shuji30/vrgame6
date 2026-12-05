@@ -42,6 +42,12 @@ public:
 
 	int32 GetActiveCount() const;
 
+	/** シーンの出現リストとは別に敵を1体出す(ボスが護衛を呼ぶとき)。位置の決め方は出現リストと同じ */
+	AEnemyBase* SpawnExtraEnemy(TSubclassOf<AEnemyBase> EnemyClass, float AngleDegrees, float SpawnDistance, float HoldDistance, float Height);
+
+	/** Except 以外の出ている敵を、得点なしで爆発させて下げる(ボスを倒したとき)。シーンは続け、場が空いたらクリアになる */
+	void DestroyOtherEnemies(AEnemyBase* Except);
+
 protected:
 	virtual void BeginPlay() override;
 
