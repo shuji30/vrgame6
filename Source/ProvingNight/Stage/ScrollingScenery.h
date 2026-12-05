@@ -27,6 +27,8 @@ struct FRoadPiece
 	ERoadPieceType Type = ERoadPieceType::Normal;
 	bool bNoBuildings = false;
 	bool bAllowGantry = true;
+	/** この区画を走る速さ(km/h)。カーブでは低く、直線では直線ごとに乱数で決める */
+	float SpeedKmh = 100.f;
 };
 
 /** 置いてある区画の状態 */
@@ -61,12 +63,46 @@ public:
 	 */
 	void GetRoadPoint(float DistanceBehind, float Lateral, FVector& OutLocation, float& OutYawDegrees) const;
 
+	/** 乗っている車の今の加速度(cm/秒²、ならしたもの)。追跡車がブレーキで詰め、加速で離されるのに使う */
+	float GetVanAcceleration() const { return FilteredAcceleration; }
+
+	/** 乗っている車の今の速さ(km/h) */
+	float GetSpeedKmh() const { return CurrentSpeed * 3600.f / 100000.f; }
+
 protected:
 	virtual void BeginPlay() override;
 
-	/** 普段の速さ(cm/秒)。酔うときは下げる。0 で止まる */
-	UPROPERTY(EditAnywhere, Category = "Scenery", meta = (ClampMin = "0"))
-	float Speed = 2500.f;
+	/** 全体の速さの倍率。酔うときは下げる。0 で止まる */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "0", ClampMax = "2"))
+	float SpeedScale = 1.f;
+
+	/** 直線の速さ(km/h、最小・最大)。直線が始まるたびにこの間で決める */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed")
+	FVector2D CruiseSpeedKmh = FVector2D(100.f, 160.f);
+
+	/** カーブの速さ(km/h): ゆるいカーブ、S字、曲がり角、交差点の右左折 */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "5"))
+	float GentleCurveSpeedKmh = 60.f;
+
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "5"))
+	float SCurveSpeedKmh = 60.f;
+
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "5"))
+	float CornerSpeedKmh = 50.f;
+
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "5"))
+	float TurnSpeedKmh = 40.f;
+
+	/** 加速と減速の強さ(cm/秒²) */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "10"))
+	float Acceleration = 400.f;
+
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "10"))
+	float Deceleration = 800.f;
+
+	/** ブレーキのために先を見る距離(cm) */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "1000"))
+	float LookAheadDistance = 20000.f;
 
 	/** 1区画の長さ(cm)と区画の数 */
 	UPROPERTY(EditAnywhere, Category = "Scenery", meta = (ClampMin = "100"))
@@ -140,16 +176,6 @@ protected:
 	/** 種類ごとの出やすさ: ゆるいカーブ、S字、曲がり角、直進の交差点、曲がる交差点 */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Turns")
 	TArray<float> PieceWeights = { 0.25f, 0.15f, 0.15f, 0.2f, 0.25f };
-
-	/** 交差点で曲がるときの速さ(cm/秒)、速さを変える加速度(cm/秒²)、減速を始める距離(cm) */
-	UPROPERTY(EditAnywhere, Category = "Scenery|Turns", meta = (ClampMin = "100"))
-	float TurnSpeed = 800.f;
-
-	UPROPERTY(EditAnywhere, Category = "Scenery|Turns", meta = (ClampMin = "10"))
-	float Acceleration = 600.f;
-
-	UPROPERTY(EditAnywhere, Category = "Scenery|Turns", meta = (ClampMin = "0"))
-	float BrakeDistance = 6000.f;
 
 	/** 横道の幅の半分と、交差点から横へ伸ばす長さ(cm) */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Turns", meta = (ClampMin = "100"))
@@ -249,9 +275,16 @@ private:
 	FVector2D NextStartPos = FVector2D::ZeroVector;
 	double NextStartYaw = 0.0;
 
-	/** 車の道のり(cm)と今の速さ */
+	/** km/h を cm/秒 に直し、全体の倍率をかける */
+	float ToCmPerSec(float Kmh) const { return Kmh * (100000.f / 3600.f) * SpeedScale; }
+
+	/** 先の区画の速さとブレーキの距離から、今出してよい速さ(cm/秒)を求める */
+	float ComputeTargetSpeed();
+
+	/** 車の道のり(cm)と今の速さ、ならした加速度 */
 	double Distance = 0.0;
 	float CurrentSpeed = 0.f;
+	float FilteredAcceleration = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> CubeMesh;

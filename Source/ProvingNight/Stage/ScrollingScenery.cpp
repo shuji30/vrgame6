@@ -112,12 +112,15 @@ FRoadPiece AScrollingScenery::NextPiece()
 void AScrollingScenery::PlanMore()
 {
 	const double L = SegmentLength;
+	// 直線の速さは直線が始まるたびに決める(曲がらない設定では一番遅い速さで一定)
 	FRoadPiece Straight;
 	if (!bEnableTurns)
 	{
+		Straight.SpeedKmh = CruiseSpeedKmh.X;
 		Plan.Add(Straight);
 		return;
 	}
+	Straight.SpeedKmh = PlanRand.FRandRange(CruiseSpeedKmh.X, FMath::Max(CruiseSpeedKmh.X, CruiseSpeedKmh.Y));
 	const int32 Run = PlanRand.RandRange(StraightRun.X, FMath::Max(StraightRun.X, StraightRun.Y));
 	for (int32 i = 0; i < Run; ++i)
 	{
@@ -146,31 +149,36 @@ void AScrollingScenery::PlanMore()
 	switch (Kind)
 	{
 	case 0: // ゆるいカーブ
+		Piece.SpeedKmh = GentleCurveSpeedKmh;
 		Piece.Curvature = Sign * FMath::DegreesToRadians(GentleCurveDegrees / 4.0) / L;
 		for (int32 i = 0; i < 4; ++i) { Plan.Add(Piece); }
 		break;
 	case 1: // S字
+		Piece.SpeedKmh = SCurveSpeedKmh;
 		Piece.Curvature = Sign * FMath::DegreesToRadians(SCurveDegreesPerSegment) / L;
 		for (int32 i = 0; i < 3; ++i) { Plan.Add(Piece); }
 		Piece.Curvature = -Piece.Curvature;
 		for (int32 i = 0; i < 3; ++i) { Plan.Add(Piece); }
 		break;
 	case 2: // 曲がり角(大きく曲がる)
+		Piece.SpeedKmh = CornerSpeedKmh;
 		Piece.Curvature = Sign * FMath::DegreesToRadians(CornerDegrees / FMath::Max(1, CornerSegments)) / L;
 		for (int32 i = 0; i < CornerSegments; ++i) { Plan.Add(Piece); }
 		break;
 	case 3: // 直進の交差点
+		Piece.SpeedKmh = Straight.SpeedKmh;
 		Piece.Type = ERoadPieceType::Intersection;
 		Piece.bNoBuildings = true;
 		Plan.Add(Piece);
 		break;
 	default: // 交差点で曲がる。前後の区画にはビルを置かない(横道をふさがない)
 	{
-		FRoadPiece Clear;
+		FRoadPiece Clear = Straight;
 		Clear.bNoBuildings = true;
 		Clear.bAllowGantry = false;
 		Plan.Add(Clear);
 		Piece.Type = ERoadPieceType::TurnIntersection;
+		Piece.SpeedKmh = TurnSpeedKmh;
 		Piece.bNoBuildings = true;
 		Piece.Curvature = Sign * FMath::DegreesToRadians(90.0) / L;
 		Plan.Add(Piece);
@@ -423,16 +431,19 @@ void AScrollingScenery::BeginPlay()
 
 	BaseTransform = GetActorTransform();
 	StartTime = GetWorld()->GetTimeSeconds();
-	CurrentSpeed = Speed;
 	Distance = 0.0;
+	FilteredAcceleration = 0.f;
 	PlanRand.Initialize(Seed);
 
 	// 最初に見えている所はまっすぐな道にする
 	Plan.Reset();
+	FRoadPiece FirstStraight;
+	FirstStraight.SpeedKmh = CruiseSpeedKmh.X;
 	for (int32 i = 0; i < SegmentCount + 2; ++i)
 	{
-		Plan.Add(FRoadPiece());
+		Plan.Add(FirstStraight);
 	}
+	CurrentSpeed = ToCmPerSec(FirstStraight.SpeedKmh);
 	const int64 First = -static_cast<int64>(SegmentCount - SegmentsAhead);
 	NextIndex = First;
 	NextStartPos = FVector2D(static_cast<double>(First) * SegmentLength, 0.0);
@@ -463,24 +474,18 @@ void AScrollingScenery::Tick(float DeltaSeconds)
 		return;
 	}
 
-	// 速さ: 曲がる交差点が近いときは落とし、過ぎたら戻す(急に変えず、加速度を一定に)
-	float Target = Speed;
-	if (bEnableTurns)
+	// 速さ: 先のカーブに入る時点でその速さになるよう早めにブレーキをかけ、過ぎたら加速する
+	const float Target = ComputeTargetSpeed();
+	const float PrevSpeed = CurrentSpeed;
+	CurrentSpeed = Target > CurrentSpeed
+		? FMath::Min(Target, CurrentSpeed + Acceleration * DeltaSeconds)
+		: FMath::Max(Target, CurrentSpeed - Deceleration * DeltaSeconds);
+	if (DeltaSeconds > 0.f)
 	{
-		for (const FRoadSegmentState& State : States)
-		{
-			if (State.Piece.Type != ERoadPieceType::TurnIntersection)
-			{
-				continue;
-			}
-			const double Start = static_cast<double>(State.Index) * SegmentLength;
-			if (Start + SegmentLength > Distance && Start - Distance < BrakeDistance)
-			{
-				Target = FMath::Min(Target, TurnSpeed);
-			}
-		}
+		// 追跡車の動きに使う加速度は、急に変わらないよう 0.3 秒ほどでならす
+		const float Raw = (CurrentSpeed - PrevSpeed) / DeltaSeconds;
+		FilteredAcceleration = FMath::Lerp(FilteredAcceleration, Raw, FMath::Clamp(DeltaSeconds / 0.3f, 0.f, 1.f));
 	}
-	CurrentSpeed = FMath::FInterpConstantTo(CurrentSpeed, Target, DeltaSeconds, Acceleration);
 	Distance += CurrentSpeed * DeltaSeconds;
 
 	// 通り過ぎた区画(一番古いもの)を、車の前へ付け替える
@@ -511,7 +516,8 @@ void AScrollingScenery::Tick(float DeltaSeconds)
 		const float Omega = 2.f * PI / SwayPeriod;
 		const float T = static_cast<float>(GetWorld()->GetTimeSeconds() - StartTime);
 		// 振れ幅は速さに比例させる(遅いときに向きが大きく振れないように)
-		const float Amplitude = Speed > 0.f ? SwayAmplitude * FMath::Clamp(CurrentSpeed / Speed, 0.f, 1.f) : 0.f;
+		const float SwayFullSpeed = ToCmPerSec(CruiseSpeedKmh.X);
+		const float Amplitude = SwayFullSpeed > 0.f ? SwayAmplitude * FMath::Clamp(CurrentSpeed / SwayFullSpeed, 0.f, 1.f) : 0.f;
 		const float SwayY = Amplitude * FMath::Sin(Omega * T);
 		// 横の速さ ÷ 前へ進む速さ = 向きの傾き(ラジアン)
 		const float SwayYawRad = CurrentSpeed > 1.f ? -Amplitude * Omega * FMath::Cos(Omega * T) / CurrentSpeed : 0.f;
@@ -520,8 +526,49 @@ void AScrollingScenery::Tick(float DeltaSeconds)
 	}
 	SetActorTransform(VanPose.Inverse() * Sway * BaseTransform);
 
-	if (RoadAudio && Speed > 0.f)
+	// 走行音の音程を速さに合わせる(止まりかけで低く、最高速で高く)
+	const float TopSpeed = ToCmPerSec(CruiseSpeedKmh.Y);
+	if (RoadAudio && TopSpeed > 0.f)
 	{
-		RoadAudio->SetPitchMultiplier(FMath::Lerp(0.7f, 1.f, FMath::Clamp(CurrentSpeed / Speed, 0.f, 1.f)));
+		RoadAudio->SetPitchMultiplier(FMath::Lerp(0.6f, 1.2f, FMath::Clamp(CurrentSpeed / TopSpeed, 0.f, 1.f)));
 	}
+}
+
+float AScrollingScenery::ComputeTargetSpeed()
+{
+	// 先の予定が見る距離に足りなければ足しておく
+	while (Plan.Num() * SegmentLength < LookAheadDistance)
+	{
+		PlanMore();
+	}
+	const float Decel = FMath::Max(Deceleration, 1.f);
+	float Target = TNumericLimits<float>::Max();
+	auto Consider = [&](double Start, const FRoadPiece& Piece)
+	{
+		const float V = ToCmPerSec(Piece.SpeedKmh);
+		if (Start + SegmentLength <= Distance)
+		{
+			return;   // 通り過ぎた区画
+		}
+		if (Start <= Distance)
+		{
+			Target = FMath::Min(Target, V);   // 今いる区画
+			return;
+		}
+		// その区画の始まりまでに V へ落とせる、今の上限の速さ
+		const double D = Start - Distance;
+		if (D <= LookAheadDistance)
+		{
+			Target = FMath::Min(Target, static_cast<float>(FMath::Sqrt(V * V + 2.0 * Decel * D)));
+		}
+	};
+	for (const FRoadSegmentState& State : States)
+	{
+		Consider(static_cast<double>(State.Index) * SegmentLength, State.Piece);
+	}
+	for (int32 i = 0; i < Plan.Num(); ++i)
+	{
+		Consider(static_cast<double>(NextIndex + i) * SegmentLength, Plan[i]);
+	}
+	return Target == TNumericLimits<float>::Max() ? CurrentSpeed : Target;
 }

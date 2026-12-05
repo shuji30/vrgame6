@@ -5,6 +5,7 @@
 #include "Enemies/EnemyBase.h"
 #include "UI/RetryTarget.h"
 #include "UI/LevelTravelTarget.h"
+#include "Stage/ScrollingScenery.h"
 #include "Misc/CommandLine.h"
 #include "ProvingNight.h"
 #include "Camera/CameraComponent.h"
@@ -182,6 +183,17 @@ void AVRShooterPawn::AutoTestStep()
 			HandleGrip(!bLeftHanded);
 			UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab second %s"), GunIn(!bLeftHanded) ? TEXT("ok") : TEXT("none"));
 			return;
+		}
+	}
+	// 追跡戦なら、乗っている車の速さを1秒ごとに記録する(速さの確認用)
+	{
+		static int32 SpeedLogStep = 0;
+		if (++SpeedLogStep % 3 == 0)
+		{
+			for (TActorIterator<AScrollingScenery> It(GetWorld()); It; ++It)
+			{
+				UE_LOG(LogProvingNight, Log, TEXT("AutoTest: van %.0f km/h"), It->GetSpeedKmh());
+			}
 		}
 	}
 	// 撃つ銃: 2丁あれば交互に

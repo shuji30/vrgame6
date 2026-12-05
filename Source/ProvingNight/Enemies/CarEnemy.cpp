@@ -152,7 +152,10 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 	if (const AScrollingScenery* Road = Scenery.Get())
 	{
 		// 道路に沿って走る: 荷台からの距離(X)と横のずれ(Y)を、曲がった道路の上の点に直す
-		const float Distance = Base.X + WeaveAmplitude.X * FMath::Sin(2.f * PI * WeaveFrequency.X * Elapsed + WeavePhase.X) * WeaveFade;
+		// 追尾: ワゴン車がブレーキをかけると詰め(加速度が負)、加速すると離される
+		const float Pursuit = FMath::Clamp(Road->GetVanAcceleration() * PursuitLag, -MaxPursuitOffset, MaxPursuitOffset);
+		const float Distance = FMath::Max(MinDistance,
+			Base.X + WeaveAmplitude.X * FMath::Sin(2.f * PI * WeaveFrequency.X * Elapsed + WeavePhase.X) * WeaveFade + Pursuit);
 		const float Lateral = Base.Y + WeaveAmplitude.Y * FMath::Sin(2.f * PI * WeaveFrequency.Y * Elapsed + WeavePhase.Y) * WeaveFade;
 		float RoadYaw = 0.f;
 		Road->GetRoadPoint(Distance, Lateral, Next, RoadYaw);

@@ -70,6 +70,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "0", ClampMax = "20"))
 	float MaxRollDegrees = 6.f;
 
+	/** 追尾の遅れ: 乗っている車の加速度(cm/秒²)にかけて、離れる距離(cm)にする。1.5 なら 1m/s² あたり 1.5m */
+	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "0"))
+	float PursuitLag = 1.5f;
+
+	/** 追尾で前後に動く量の上限(cm)と、荷台に近づける限界(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "0"))
+	float MaxPursuitOffset = 1500.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "100"))
+	float MinDistance = 700.f;
+
 	/** 車輪の回る速さ(度/秒)。背景が流れる速さに合わせる */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement")
 	float WheelSpinDegrees = 3000.f;
