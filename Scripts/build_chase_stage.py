@@ -171,6 +171,8 @@ set_cdo(bp_car, {
     "warning_sound_volume": 0.6,
     "explosion_color": unreal.LinearColor(0.2, 0.21, 0.24, 1),
     "explosion_scale": 2.0,
+    # 黒い路面に溶けないよう、明るめの銀色にする
+    "body_color": unreal.LinearColor(0.32, 0.34, 0.38, 1),
 })
 car_cls = bp_class(bp_car)
 drone_cls = eal.load_blueprint_class("/Game/Enemies/BP_DroneEnemy")

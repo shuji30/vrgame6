@@ -45,6 +45,9 @@ void AScrollingScenery::BeginPlay()
 {
 	Super::BeginPlay();
 
+	BaseTransform = GetActorTransform();
+	StartTime = GetWorld()->GetTimeSeconds();
+
 	FRandomStream Rand(Seed);
 	for (int32 i = 0; i < SegmentCount; ++i)
 	{
@@ -112,6 +115,20 @@ void AScrollingScenery::BuildSegment(USceneComponent* Segment, int32 Index, FRan
 void AScrollingScenery::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// 乗っている車の蛇行: 車が横に Y だけずれ、進む向きが Yaw だけ傾いたぶん、景色を逆にずらして回す(設計書 23章)
+	if (SwayAmplitude > 0.f)
+	{
+		const float Omega = 2.f * PI / SwayPeriod;
+		const float T = static_cast<float>(GetWorld()->GetTimeSeconds() - StartTime);
+		const float VanY = SwayAmplitude * FMath::Sin(Omega * T);
+		// 横の速さ ÷ 前へ進む速さ = 向きの傾き(ラジアン)
+		const float VanYawRad = Speed > 0.f ? -SwayAmplitude * Omega * FMath::Cos(Omega * T) / Speed : 0.f;
+		const FRotator WorldYaw(0.f, -FMath::RadiansToDegrees(VanYawRad) * SwayYawScale, 0.f);
+		const FVector Offset = WorldYaw.RotateVector(FVector(0.f, -VanY, 0.f));
+		SetActorTransform(FTransform(WorldYaw, Offset) * BaseTransform);
+	}
+
 	if (Speed <= 0.f)
 	{
 		return;

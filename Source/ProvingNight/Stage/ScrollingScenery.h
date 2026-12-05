@@ -29,7 +29,19 @@ protected:
 
 	/** 流れる速さ(cm/秒)。酔うときは下げる。0 で止まる */
 	UPROPERTY(EditAnywhere, Category = "Scenery", meta = (ClampMin = "0"))
-	float Speed = 1200.f;
+	float Speed = 2500.f;
+
+	/** 乗っている車の蛇行の振れ幅(cm)。景色を左右にずらして表す。0 で蛇行なし */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Sway", meta = (ClampMin = "0"))
+	float SwayAmplitude = 200.f;
+
+	/** 蛇行の周期(秒) */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Sway", meta = (ClampMin = "1"))
+	float SwayPeriod = 8.f;
+
+	/** 蛇行で進む向きが変わる分だけ景色を回す割合。1 で実際の車と同じ、0 で回さない(回転は酔いやすい) */
+	UPROPERTY(EditAnywhere, Category = "Scenery|Sway", meta = (ClampMin = "0", ClampMax = "1"))
+	float SwayYawScale = 1.f;
 
 	/** 1区画の長さ(cm)と区画の数。車の後ろに置く区画の数 */
 	UPROPERTY(EditAnywhere, Category = "Scenery", meta = (ClampMin = "100"))
@@ -120,4 +132,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> RoadAudio;
+
+	/** 置いた位置(蛇行はここを基準にずらす) */
+	FTransform BaseTransform;
+	double StartTime = 0.0;
 };
