@@ -17,10 +17,10 @@ PARTS = ["SM_Handgun_Frame", "SM_Handgun_Slide", "SM_Handgun_Trigger", "SM_Handg
 def ensure_material(name, build):
     path = f"{MAT_DIR}/{name}"
     if eal.does_asset_exist(path):
-        mat = eal.load_asset(path)
-        mel.delete_all_material_expressions(mat)
-    else:
-        mat = asset_tools.create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+        # 既にあれば作り直さない。M_Tracer は C++(敵の爆発)が起動時に読み込んで使っているため、
+        # 中身を消すとエディタが落ちる。作り直したいときは材質を消してから実行する
+        return eal.load_asset(path)
+    mat = asset_tools.create_asset(name, MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
     build(mat)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)

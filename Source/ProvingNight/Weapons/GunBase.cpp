@@ -100,9 +100,27 @@ AGunBase::AGunBase()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	TracerMesh = MakePart(this, TEXT("TracerMesh"), RecoilPivot, CylinderFinder.Object, Mat, FVector(100.f), FVector::ZeroVector);
 
-	// ミサイルの発射器(銃の上に載る箱)と、撃てるかを示すランプ。位置は BeginPlay で MissilePodLocation に合わせる
-	MissilePod = MakePart(this, TEXT("MissilePod"), RecoilPivot, Cube, Mat, FVector(11.f, 4.5f, 2.6f), FVector(0.f, 0.f, 11.f));
-	MissileLamp = MakePart(this, TEXT("MissileLamp"), MissilePod, Sphere, Mat, FVector(1.2f, 1.2f, 1.2f), FVector(-6.f, 0.f, 0.f));
+	// ミサイルの発射器: 銃の上の薄い台に、先の尖った小さなミサイルを3本並べる。後ろに撃てるかを示すランプ。
+	// 位置は BeginPlay で MissilePodLocation に合わせる(台の中心)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeFinder(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	MissilePod = MakePart(this, TEXT("MissilePod"), RecoilPivot, Cube, Mat, FVector(9.f, 4.4f, 0.6f), FVector(0.f, 0.f, 11.f));
+	MissileLamp = MakePart(this, TEXT("MissileLamp"), RecoilPivot, Sphere, Mat, FVector(1.2f, 1.2f, 1.2f), FVector(-5.f, 0.f, 11.6f));
+	for (int32 i = 0; i < 3; ++i)
+	{
+		// 台はスケールが掛かっているので、ミサイルは台ではなく RecoilPivot に付け、BeginPlay で台の上へ並べる
+		const float Y = (i - 1) * 1.45f;
+		// 円柱と円錐は高さ方向(Z)が長さ。Pitch -90 で +Z を前(+X)へ向ける
+		RackMissileBodies.Add(MakePart(this, *FString::Printf(TEXT("RackMissileBody%d"), i), RecoilPivot, CylinderFinder.Object, Mat,
+			FVector(1.3f, 1.3f, 8.f), FVector(0.f, Y, 12.f), FRotator(-90.f, 0.f, 0.f)));
+		RackMissileNoses.Add(MakePart(this, *FString::Printf(TEXT("RackMissileNose%d"), i), RecoilPivot, ConeFinder.Object, Mat,
+			FVector(1.3f, 1.3f, 2.6f), FVector(5.3f, Y, 12.f), FRotator(-90.f, 0.f, 0.f)));
+		// 尾翼: 薄い板2枚を ±45° に傾けて X 字の4枚羽にする(隣のミサイルや台に当たらない幅)
+		for (int32 f = 0; f < 2; ++f)
+		{
+			RackMissileFins.Add(MakePart(this, *FString::Printf(TEXT("RackMissileFin%d_%d"), i, f), RecoilPivot, Cube, Mat,
+				FVector(1.8f, 2.f, 0.15f), FVector(-3.2f, Y, 12.f), FRotator(0.f, 0.f, f == 0 ? 45.f : -45.f)));
+		}
+	}
 	MissileLamp->SetUsingAbsoluteScale(true);
 	MissileLamp->SetWorldScale3D(FVector(0.012f));
 	MissileClass = AMissile::StaticClass();
@@ -204,6 +222,31 @@ void AGunBase::BeginPlay()
 
 	// ミサイルの発射器を銃のモデルの上へ置き、撃つミサイルを先に作っておく(使い回す)
 	MissilePod->SetRelativeLocation(MissilePodLocation);
+	MissileLamp->SetRelativeLocation(MissilePodLocation + FVector(-5.f, 0.f, 0.6f));
+	for (int32 i = 0; i < RackMissileBodies.Num(); ++i)
+	{
+		// 台の上(厚さ 0.6cm + 半径 0.65cm)に並べる。胴体は長さ 8cm、先端はその前
+		const FVector Base = MissilePodLocation + FVector(0.5f, (i - 1) * 1.45f, 0.95f);
+		RackMissileBodies[i]->SetRelativeLocation(Base);
+		RackMissileNoses[i]->SetRelativeLocation(Base + FVector(5.3f, 0.f, 0.f));
+		for (int32 f = 0; f < 2; ++f)
+		{
+			UStaticMeshComponent* Fin = RackMissileFins[i * 2 + f];
+			Fin->SetRelativeLocation(Base + FVector(-3.2f, 0.f, 0.f));
+			if (UMaterialInstanceDynamic* FinMid = Fin->CreateAndSetMaterialInstanceDynamic(0))
+			{
+				FinMid->SetVectorParameterValue(TEXT("Color"), MissileNoseColor);
+			}
+		}
+		if (UMaterialInstanceDynamic* BodyMid = RackMissileBodies[i]->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			BodyMid->SetVectorParameterValue(TEXT("Color"), MissileBodyColor);
+		}
+		if (UMaterialInstanceDynamic* NoseMid = RackMissileNoses[i]->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			NoseMid->SetVectorParameterValue(TEXT("Color"), MissileNoseColor);
+		}
+	}
 	if (TracerMaterial)
 	{
 		MissileLamp->SetMaterial(0, TracerMaterial);
@@ -211,7 +254,7 @@ void AGunBase::BeginPlay()
 	MissileLampMid = MissileLamp->CreateAndSetMaterialInstanceDynamic(0);
 	if (UMaterialInstanceDynamic* PodMid = MissilePod->CreateAndSetMaterialInstanceDynamic(0))
 	{
-		PodMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.13f, 0.15f));
+		PodMid->SetVectorParameterValue(TEXT("Color"), MissileRailColor);
 	}
 	bMissileReady = true;
 	UpdateMissileLamp();
@@ -225,6 +268,8 @@ void AGunBase::BeginPlay()
 			if (AMissile* Missile = GetWorld()->SpawnActor<AMissile>(MissileClass, GetActorTransform(), MissileParams))
 			{
 				MissilePool.Add(Missile);
+				// 噴射の光は弾の軌跡と同じ材質(ミサイル側で材質を固定で読み込むと、材質を作り直すスクリプトが落ちる)
+				Missile->SetFlameMaterial(TracerMaterial);
 			}
 		}
 	}
@@ -716,5 +761,15 @@ void AGunBase::UpdateMissileLamp()
 	if (MissileLampMid)
 	{
 		MissileLampMid->SetVectorParameterValue(TEXT("Color"), bMissileReady ? MissileReadyColor : MissileReloadingColor);
+	}
+	// 撃ったら台のミサイルを消し、再装填で戻す
+	for (int32 i = 0; i < RackMissileBodies.Num(); ++i)
+	{
+		RackMissileBodies[i]->SetVisibility(bMissileReady);
+		RackMissileNoses[i]->SetVisibility(bMissileReady);
+	}
+	for (UStaticMeshComponent* Fin : RackMissileFins)
+	{
+		Fin->SetVisibility(bMissileReady);
 	}
 }

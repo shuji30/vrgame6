@@ -20,11 +20,6 @@ AMissile::AMissile()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> GlowFinder(TEXT("/Game/Weapons/Materials/M_Tracer.M_Tracer"));
-	if (GlowFinder.Succeeded())
-	{
-		FlameMaterial = GlowFinder.Object;
-	}
 
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
@@ -38,6 +33,34 @@ AMissile::AMissile()
 	Body->SetRelativeScale3D(FVector(0.03f, 0.03f, 0.22f));
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->CastShadow = false;
+
+	// 尖った先端(胴体の前)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeFinder(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	Nose = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Nose"));
+	Nose->SetupAttachment(Root);
+	Nose->SetStaticMesh(ConeFinder.Object);
+	Nose->SetMaterial(0, MatFinder.Object);
+	Nose->SetRelativeLocation(FVector(14.5f, 0.f, 0.f));
+	Nose->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+	Nose->SetRelativeScale3D(FVector(0.03f, 0.03f, 0.07f));
+	Nose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Nose->CastShadow = false;
+
+	// 尾翼: 薄い板2枚を十字に交差させた4枚羽(胴体の後ろ寄り)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	for (int32 i = 0; i < 2; ++i)
+	{
+		UStaticMeshComponent* Fin = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Fin%d"), i));
+		Fin->SetupAttachment(Root);
+		Fin->SetStaticMesh(CubeFinder.Object);
+		Fin->SetMaterial(0, MatFinder.Object);
+		Fin->SetRelativeLocation(FVector(-8.f, 0.f, 0.f));
+		Fin->SetRelativeRotation(FRotator(0.f, 0.f, i == 0 ? 0.f : 90.f));
+		Fin->SetRelativeScale3D(FVector(0.05f, 0.09f, 0.004f));
+		Fin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fin->CastShadow = false;
+		Fins.Add(Fin);
+	}
 
 	Flame = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flame"));
 	Flame->SetupAttachment(Root);
@@ -56,16 +79,33 @@ void AMissile::BeginPlay()
 	{
 		BodyMid->SetVectorParameterValue(TEXT("Color"), BodyColor);
 	}
-	if (FlameMaterial)
+	if (UMaterialInstanceDynamic* NoseMid = Nose->CreateAndSetMaterialInstanceDynamic(0))
 	{
-		Flame->SetMaterial(0, FlameMaterial);
+		NoseMid->SetVectorParameterValue(TEXT("Color"), NoseColor);
+	}
+	for (UStaticMeshComponent* Fin : Fins)
+	{
+		if (UMaterialInstanceDynamic* FinMid = Fin->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			FinMid->SetVectorParameterValue(TEXT("Color"), NoseColor);
+		}
+	}
+	SetFlameMaterial(FlameMaterial);
+	Deactivate();
+}
+
+void AMissile::SetFlameMaterial(UMaterialInterface* Material)
+{
+	if (Material)
+	{
+		FlameMaterial = Material;
+		Flame->SetMaterial(0, Material);
 	}
 	FlameMid = Flame->CreateAndSetMaterialInstanceDynamic(0);
 	if (FlameMid)
 	{
 		FlameMid->SetVectorParameterValue(TEXT("Color"), FlameColor);
 	}
-	Deactivate();
 }
 
 void AMissile::Launch(const FVector& Start, const FVector& InDirection, float InDamage, float InRadius, AActor* Causer)

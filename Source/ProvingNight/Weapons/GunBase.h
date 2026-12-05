@@ -133,6 +133,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
 	TObjectPtr<UStaticMeshComponent> MissileLamp;
 
+	/** 発射器に並ぶミサイル(胴体と尖った先端)。撃つと消え、再装填で戻る */
+	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
+	TArray<TObjectPtr<UStaticMeshComponent>> RackMissileBodies;
+
+	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
+	TArray<TObjectPtr<UStaticMeshComponent>> RackMissileNoses;
+
+	/** 並ぶミサイルの尾翼(1本につき板2枚を X 字に交差させて4枚羽) */
+	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
+	TArray<TObjectPtr<UStaticMeshComponent>> RackMissileFins;
+
 	/** 弾の軌跡(銃口から着弾点まで一瞬だけ出る光の線。ワールド座標に置く) */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<UStaticMeshComponent> TracerMesh;
@@ -292,6 +303,16 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
 	FLinearColor MissileReloadingColor = FLinearColor(0.4f, 0.01f, 0.01f);
+
+	/** 発射器の台と、並ぶミサイルの胴体、先端の色 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FLinearColor MissileRailColor = FLinearColor(0.12f, 0.13f, 0.15f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FLinearColor MissileBodyColor = FLinearColor(0.6f, 0.62f, 0.65f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FLinearColor MissileNoseColor = FLinearColor(0.8f, 0.12f, 0.08f);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
 	TObjectPtr<USoundBase> MissileLaunchSound;

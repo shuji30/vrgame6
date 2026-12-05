@@ -26,6 +26,9 @@ public:
 
 	bool IsFlying() const { return bFlying; }
 
+	/** 噴射の光の材質(撃つ銃が弾の軌跡の材質を渡す) */
+	void SetFlameMaterial(UMaterialInterface* Material);
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -33,6 +36,17 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Missile")
 	TObjectPtr<UStaticMeshComponent> Body;
+
+	/** 尖った先端 */
+	UPROPERTY(VisibleAnywhere, Category = "Missile")
+	TObjectPtr<UStaticMeshComponent> Nose;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Missile")
+	FLinearColor NoseColor = FLinearColor(0.8f, 0.12f, 0.08f);
+
+	/** 尾翼(板2枚を十字に交差) */
+	UPROPERTY(VisibleAnywhere, Category = "Missile")
+	TArray<TObjectPtr<UStaticMeshComponent>> Fins;
 
 	/** 後ろの噴射の光 */
 	UPROPERTY(VisibleAnywhere, Category = "Missile")
