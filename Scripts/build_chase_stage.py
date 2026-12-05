@@ -269,7 +269,8 @@ cube = eal.load_asset("/Engine/BasicShapes/Cube")
 
 
 def spawn(cls, label, loc, rot=(0, 0, 0)):
-    a = actors.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(*rot))
+    # rot は (pitch, yaw, roll)。unreal.Rotator の位置引数は (roll, pitch, yaw) の順なので名前で渡す
+    a = actors.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(roll=float(rot[2]), pitch=float(rot[0]), yaw=float(rot[1])))
     a.set_actor_label(label)
     return a
 

@@ -269,7 +269,7 @@ sign("PN_Dress_SignCompany", "ORBITAL SECURITY", (2560, 0, 1080), 110, unreal.Co
 sign("PN_Dress_SignRange", "PROVING RANGE  B2  /  LIVE FIRE EVALUATION", (2560, 0, 960), 45, unreal.Color(255, 40, 170, 255))
 
 # テストステージ「追跡戦」へ移る的(設計書 23章)。カウントダウン中とリザルトのときだけ出る。正面の左寄り
-chase = actors.spawn_actor_from_class(unreal.LevelTravelTarget, unreal.Vector(500, -260, 150), unreal.Rotator(0, 165, 0))
+chase = actors.spawn_actor_from_class(unreal.LevelTravelTarget, unreal.Vector(500, -260, 150), unreal.Rotator(roll=0.0, pitch=0.0, yaw=165.0))
 chase.set_actor_label("PN_Dress_TravelToChase")
 chase.set_editor_property("level_name", "/Game/Maps/L_ChaseTest")
 chase.set_editor_property("label_text", "CHASE TEST")

@@ -280,7 +280,13 @@ void AVRShooterPawn::AutoTestStep()
 			{
 				C->SetControlRotation((Aim - Camera->GetComponentLocation()).Rotation());
 			}
-			HeldGun->SetActorRotation((Aim - HeldGun->GetActorLocation()).Rotation());
+			// 小さいボタンなので、銃口から狙いが通るように向きを2回合わせる(銃口は握りより上にある)
+			for (int32 i = 0; i < 2; ++i)
+			{
+				const FTransform MuzzleXf = HeldGun->GetMuzzleTransform();
+				const FQuat Fix = FQuat::FindBetweenNormals(MuzzleXf.GetUnitAxis(EAxis::X), (Aim - MuzzleXf.GetLocation()).GetSafeNormal());
+				HeldGun->SetActorRotation(Fix * HeldGun->GetActorQuat());
+			}
 			HeldGun->Fire();
 			UE_LOG(LogProvingNight, Log, TEXT("AutoTest: menu button %d"), Button);
 			return;

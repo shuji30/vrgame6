@@ -63,7 +63,7 @@ AMenuBoard::AMenuBoard()
 			const float Y = Dir == 0 ? 0.f : 76.f;
 			// 円柱は高さ方向(Z)が厚み。Pitch 90 で板の正面へ向ける
 			UStaticMeshComponent* Button = EnemyParts::Make(this, *FString::Printf(TEXT("Button%d_%d"), Row, Dir), GetRootComponent(),
-				CylinderFinder.Object, MatFinder.Object, FVector(13.f, 13.f, 2.f), FVector(-3.f, Y, Z), FRotator(90.f, 0.f, 0.f), true);
+				CylinderFinder.Object, MatFinder.Object, FVector(15.f, 15.f, 2.f), FVector(-3.f, Y, Z), FRotator(90.f, 0.f, 0.f), true);
 			Buttons.Add(Button);
 			UTextRenderComponent* Arrow = MakeText(this, *FString::Printf(TEXT("Arrow%d_%d"), Row, Dir), GetRootComponent(), 10.f, FVector(-5.f, Y, Z), EHTA_Center);
 			Arrow->SetText(FText::FromString(Dir == 0 ? TEXT("<") : TEXT(">")));

@@ -101,7 +101,7 @@ protected:
 	TSubclassOf<AMenuBoard> MenuBoardClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
-	FTransform MenuBoardOffset = FTransform(FRotator(0.f, -40.f, 0.f), FVector(330.f, -330.f, 170.f));
+	FTransform MenuBoardOffset = FTransform(FRotator(0.f, -40.f, 0.f), FVector(330.f, -330.f, 210.f));
 
 	/** チュートリアルの進行役。未設定ならチュートリアルなし(追跡戦など) */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")

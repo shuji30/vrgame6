@@ -615,6 +615,11 @@ void AGunBase::UpdateAmmoText()
 	AmmoText->SetTextRenderColor(Ammo > 0 ? FColor(0, 220, 255) : FColor(255, 80, 40));
 }
 
+FTransform AGunBase::GetMuzzleTransform() const
+{
+	return Muzzle->GetComponentTransform();
+}
+
 void AGunBase::PlayHaptic(float Amplitude, float Duration)
 {
 	if (!HeldBy)

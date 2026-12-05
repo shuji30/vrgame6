@@ -40,6 +40,9 @@ public:
 
 	bool IsHeld() const { return HeldBy != nullptr; }
 
+	/** 銃口の位置と向き */
+	FTransform GetMuzzleTransform() const;
+
 	/** トリガー(設計書 7章の 1〜6 番) */
 	void Fire();
 
