@@ -196,6 +196,8 @@ def scene(name, max_concurrent, entries):
 
 
 ROAD_Z = -60.0
+# 露出(EV100)。大きいほど暗く写る。実機で調整する
+EXPOSURE_EV100 = 1.5
 
 
 def build_entries(seed, cars, drones, delay_range):
@@ -304,20 +306,12 @@ sky.light_component.set_intensity(0.8)
 # 荷台の室内灯(暖色、弱め)
 room = spawn(unreal.PointLight, "PN_VanLight", (-80, 0, 180))
 room.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-room.light_component.set_intensity(250.0)
-room.light_component.set_attenuation_radius(400.0)
+room.light_component.set_intensity(8.0)
+room.light_component.set_attenuation_radius(300.0)
 room.light_component.set_light_color(unreal.LinearColor(1.0, 0.75, 0.5, 1.0))
 room.light_component.set_cast_shadows(False)
 
-# 追ってくる敵を照らす尾灯の赤い光(道路の上)
-for i, y in enumerate([-60, 60]):
-    tail = spawn(unreal.PointLight, f"PN_TailLight_{i}", (120, y, 30))
-    lc = tail.light_component
-    lc.set_mobility(unreal.ComponentMobility.MOVABLE)
-    lc.set_intensity(800.0)
-    lc.set_attenuation_radius(1500.0)
-    lc.set_light_color(unreal.LinearColor(1.0, 0.1, 0.08, 1.0))
-    lc.set_cast_shadows(False)
+# 尾灯の赤い光は荷台の中まで赤く染めるので置かない(敵は月明かりで照らす)
 
 # 遠くを隠す霧(景色の端と、区画の付け替えを見えなくする)
 fog = spawn(unreal.ExponentialHeightFog, "PN_Fog", (0, 0, -100))
@@ -326,6 +320,16 @@ fc.set_editor_property("fog_density", 0.035)
 fc.set_editor_property("fog_height_falloff", 0.05)
 fc.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(0.02, 0.025, 0.05, 1))
 fc.set_editor_property("start_distance", 1500.0)
+
+# 明るさを固定する(自動露出だと暗い夜道に合わせて荷台が白く飛ぶ。白い広い面は 8章で避ける)
+ppv = spawn(unreal.PostProcessVolume, "PN_PostProcess", (0, 0, 0))
+ppv.set_editor_property("unbound", True)
+pps = ppv.get_editor_property("settings")
+pps.set_editor_property("override_auto_exposure_min_brightness", True)
+pps.set_editor_property("override_auto_exposure_max_brightness", True)
+pps.set_editor_property("auto_exposure_min_brightness", EXPOSURE_EV100)
+pps.set_editor_property("auto_exposure_max_brightness", EXPOSURE_EV100)
+ppv.set_editor_property("settings", pps)
 
 # 流れる景色
 spawn(bp_class(bp_scenery), "PN_Scenery", (0, 0, 0))

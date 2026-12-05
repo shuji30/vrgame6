@@ -233,6 +233,12 @@ def sign(label, text, loc, size, color):
 sign("PN_Dress_SignCompany", "ORBITAL SECURITY", (2560, 0, 1080), 110, unreal.Color(0, 200, 255, 255))
 sign("PN_Dress_SignRange", "PROVING RANGE  B2  /  LIVE FIRE EVALUATION", (2560, 0, 960), 45, unreal.Color(255, 40, 170, 255))
 
+# テストステージ「追跡戦」へ移る的(設計書 23章)。カウントダウン中とリザルトのときだけ出る。正面の左寄り
+chase = actors.spawn_actor_from_class(unreal.LevelTravelTarget, unreal.Vector(500, -260, 150), unreal.Rotator(0, 165, 0))
+chase.set_actor_label("PN_Dress_TravelToChase")
+chase.set_editor_property("level_name", "/Game/Maps/L_ChaseTest")
+chase.set_editor_property("label_text", "CHASE TEST")
+
 # 床と金属の映り込み用
 cap = actors.spawn_actor_from_class(unreal.SphereReflectionCapture, unreal.Vector(1000, 0, 300), unreal.Rotator(0, 0, 0))
 cap.set_actor_label("PN_Dress_ReflectionCapture")
