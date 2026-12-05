@@ -279,6 +279,11 @@ van = spawn(unreal.StaticMeshActor, "PN_Van", (80, 0, 0))
 van.static_mesh_component.set_static_mesh(meshes.get("SM_Chase_VanCargo"))
 van.static_mesh_component.set_collision_profile_name("NoCollision")
 van.static_mesh_component.set_editor_property("cast_shadow", False)
+# 荷台は銃口の光(チャンネル 0)を受けない: 近い壁が撃つたびに明るく点滅するのを防ぐ(8章)。月明かりと室内灯はチャンネル 1 でも照らす
+van_channels = unreal.LightingChannels()
+van_channels.set_editor_property("channel0", False)
+van_channels.set_editor_property("channel1", True)
+van.static_mesh_component.set_editor_property("lighting_channels", van_channels)
 
 
 def invisible_box(label, loc, size_cm):
@@ -302,6 +307,7 @@ moon.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
 moon.light_component.set_intensity(2.0)
 moon.light_component.set_cast_shadows(False)
 moon.light_component.set_light_color(unreal.LinearColor(0.55, 0.65, 1.0, 1.0))
+moon.light_component.set_lighting_channels(True, True, False)
 
 sky = spawn(unreal.SkyLight, "PN_SkyLight", (0, 0, 800))
 sky.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
@@ -314,6 +320,7 @@ room.light_component.set_intensity(8.0)
 room.light_component.set_attenuation_radius(300.0)
 room.light_component.set_light_color(unreal.LinearColor(1.0, 0.75, 0.5, 1.0))
 room.light_component.set_cast_shadows(False)
+room.light_component.set_lighting_channels(True, True, False)
 
 # 尾灯の赤い光は荷台の中まで赤く染めるので置かない(敵は月明かりで照らす)
 
