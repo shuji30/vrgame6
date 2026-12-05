@@ -100,12 +100,25 @@ second = np.concatenate([np.zeros(int(SR * 0.07)), (np.sin(2 * np.pi * 2349 * t)
 weak = fit(weak, len(second)) + second * 0.8
 save("SW_HitWeakpoint", fade_out(weak), peak_db=-3)
 
-# ---------- 撃破: 小さな爆発 ----------
-L = 0.9
-boom = lowpass(noise(L), 900) * env_exp(L, 0.18)
-low = sweep(L, 90, 35) * env_exp(L, 0.25) * 0.9
-sizzle = highpass(noise(L), 4000) * env_exp(L, 0.08) * 0.3
-save("SW_EnemyDefeat", fade_out(boom + low + sizzle, 0.05), peak_db=-2)
+# ---------- 撃破: 派手な爆発(破裂 + 低音のうなり + 爆風 + 破片 + 金属の残響) ----------
+L = 1.4
+t = t_axis(L)
+crack = highpass(noise(L), 2500) * env_exp(L, 0.008) * 1.2
+sub = sweep(L, 110, 28) * env_exp(L, 0.35) * 1.3
+blast = lowpass(noise(L), 1400) * env_exp(L, 0.22) * 1.1
+mid = lowpass(highpass(noise(L), 400), 3000) * env_exp(L, 0.09) * 0.7
+# 破片: 0.05〜0.8 秒にばらまいた短いパチッという音。後ろほど小さく
+debris = np.zeros(int(SR * L))
+for _ in range(45):
+    at = rng.uniform(0.05, 0.8)
+    n = int(SR * rng.uniform(0.004, 0.015))
+    i = int(at * SR)
+    debris[i:i + n] += highpass(noise(n / SR), 3000) * np.exp(-np.arange(n) / (n / 4)) * rng.uniform(0.2, 0.6) * np.exp(-at / 0.4)
+# 金属の残響: ずれた高さの音を重ねてゆっくり消す
+ring = sum(np.sin(2 * np.pi * f * t) * a for f, a in [(523, 0.5), (781, 0.4), (1187, 0.3), (1693, 0.2)]) * env_exp(L, 0.3) * 0.25
+boom = crack + sub + blast + mid + debris + ring
+boom[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))
+save("SW_EnemyDefeat", fade_out(boom, 0.1), peak_db=-0.5)
 
 # ---------- 警告: 2音のビープ ----------
 L = 0.12

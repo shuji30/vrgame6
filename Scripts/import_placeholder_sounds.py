@@ -63,7 +63,7 @@ enemy_props = {
     "defeat_sound_pitch": 1.0,
     "warning_sound_pitch": 1.0,
     "hit_sound_volume": 0.7,
-    "defeat_sound_volume": 0.8,
+    "defeat_sound_volume": 1.0,
     "warning_sound_volume": 0.6,
 }
 for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy"]:
