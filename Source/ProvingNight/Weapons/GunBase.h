@@ -197,6 +197,36 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
 	TObjectPtr<UStaticMesh> TriggerMeshAsset;
 
+	/**
+	 * Frame のモデルの置き方。X が銃口でない他所のモデル(例: XR テンプレートの拳銃は +Y が銃口)を使うときに回す。
+	 * Slide と Trigger には効かない
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	FTransform FrameMeshTransform = FTransform::Identity;
+
+	/** モデルにソケットがないとき true にし、銃口などの位置を下の値で直接決める(銃の原点から、cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	bool bUseManualPoints = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look", meta = (EditCondition = "bUseManualPoints"))
+	FVector ManualMuzzleLocation = FVector(19.f, 0.f, 8.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look", meta = (EditCondition = "bUseManualPoints"))
+	FVector ManualMagWellLocation = FVector(-1.f, 0.f, 0.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look", meta = (EditCondition = "bUseManualPoints"))
+	FVector ManualSupportGripLocation = FVector(0.f, 0.f, -6.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look", meta = (EditCondition = "bUseManualPoints"))
+	FVector ManualEjectPortLocation = FVector(4.f, 1.5f, 10.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look", meta = (EditCondition = "bUseManualPoints"))
+	FVector ManualAmmoDisplayLocation = FVector(-4.f, 0.f, 12.f);
+
+	/** 挿したマガジンを隠す(マガジンがモデルに含まれているとき。抜くと見える) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	bool bHideInsertedMagazine = false;
+
 	/** 残弾表示を AmmoDisplay ソケットからずらす量(cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
 	FVector AmmoTextSocketOffset = FVector(-1.f, 0.f, 0.f);

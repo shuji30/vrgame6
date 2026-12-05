@@ -144,10 +144,22 @@ void AGunBase::ApplyMeshAssets()
 		Part->SetVisibility(Mesh != nullptr);
 	};
 	SetPart(GripMesh, FrameMeshAsset);
+	GripMesh->SetRelativeTransform(FrameMeshTransform);
 	SetPart(SlideMesh, SlideMeshAsset);
 	SetPart(TriggerMesh, TriggerMeshAsset);
 	FrontSightMesh->SetVisibility(false);
 	RearSightMesh->SetVisibility(false);
+
+	if (bUseManualPoints)
+	{
+		// ソケットのないモデル: 位置を値で決める
+		Muzzle->SetRelativeLocationAndRotation(ManualMuzzleLocation, FRotator::ZeroRotator);
+		MagWell->SetRelativeLocationAndRotation(ManualMagWellLocation, FRotator::ZeroRotator);
+		SupportGrip->SetRelativeLocationAndRotation(ManualSupportGripLocation, FRotator::ZeroRotator);
+		EjectPort->SetRelativeLocationAndRotation(ManualEjectPortLocation, FRotator::ZeroRotator);
+		AmmoText->SetRelativeLocation(ManualAmmoDisplayLocation);
+		return;
+	}
 
 	// 銃口などの位置はモデルのソケットから取る
 	auto FromSocket = [this](USceneComponent* Target, FName SocketName, const FVector& Offset)
@@ -415,6 +427,7 @@ void AGunBase::EjectMagazine()
 	}
 	AMagazine* Mag = CurrentMagazine;
 	CurrentMagazine = nullptr;
+	Mag->SetActorHiddenInGame(false);
 	Mag->Drop();
 	UpdateAmmoText();
 }
@@ -428,6 +441,7 @@ bool AGunBase::InsertMagazine(AMagazine* Magazine)
 	CurrentMagazine = Magazine;
 	Magazine->SetOwner(this);
 	Magazine->AttachToGun(MagWell);
+	Magazine->SetActorHiddenInGame(bHideInsertedMagazine);
 	// 手に持っているときだけ鳴らす(ゲーム開始時に最初の1本を挿すときは鳴らさない)
 	if (HeldBy && GetData()->ReloadSound)
 	{

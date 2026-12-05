@@ -26,7 +26,11 @@ AGunStand::AGunStand()
 
 	GunPoint = CreateDefaultSubobject<USceneComponent>(TEXT("GunPoint"));
 	GunPoint->SetupAttachment(GetRootComponent());
-	GunPoint->SetRelativeLocationAndRotation(FVector(0.f, 0.f, 103.f), FRotator(0.f, 0.f, 90.f));
+	// 利き手(右)の銃は右寄り、もう1丁は左寄りに置く
+	GunPoint->SetRelativeLocationAndRotation(FVector(0.f, 12.f, 103.f), FRotator(0.f, 0.f, 90.f));
+	SecondGunPoint = CreateDefaultSubobject<USceneComponent>(TEXT("SecondGunPoint"));
+	SecondGunPoint->SetupAttachment(GetRootComponent());
+	SecondGunPoint->SetRelativeLocationAndRotation(FVector(0.f, -16.f, 103.f), FRotator(0.f, 0.f, 90.f));
 
 	GunClass = AGunBase::StaticClass();
 }
@@ -38,14 +42,22 @@ void AGunStand::BeginPlay()
 	{
 		Mid->SetVectorParameterValue(TEXT("Color"), TableColor);
 	}
-	if (GunClass)
+	Gun = SpawnGun(GunClass, GunPoint);
+	SecondGun = SpawnGun(SecondGunClass, SecondGunPoint);
+}
+
+AGunBase* AGunStand::SpawnGun(TSubclassOf<AGunBase> Class, USceneComponent* Point)
+{
+	if (!Class)
 	{
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Gun = GetWorld()->SpawnActor<AGunBase>(GunClass, GunPoint->GetComponentTransform(), Params);
-		if (Gun)
-		{
-			Gun->SetHomeTransform(GunPoint->GetComponentTransform());
-		}
+		return nullptr;
 	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AGunBase* NewGun = GetWorld()->SpawnActor<AGunBase>(Class, Point->GetComponentTransform(), Params);
+	if (NewGun)
+	{
+		NewGun->SetHomeTransform(Point->GetComponentTransform());
+	}
+	return NewGun;
 }

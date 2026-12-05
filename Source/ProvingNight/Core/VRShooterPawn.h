@@ -44,11 +44,16 @@ public:
 	float GetMaxHealth() const { return MaxHealth; }
 	void ResetHealth();
 
-	/** 手に持っている銃を放す */
+	/** 手に持っている銃をすべて放す */
 	void ReleaseGun();
-	/** 空のマガジンを落とし、満タンのマガジンを入れる */
+
+	/** 持っている銃すべてについて、空のマガジンを落とし、満タンのマガジンを入れる */
 	void ReloadHeldGun();
-	bool IsHeldGunTiltedSideways() const;
+
+	/** 1丁だけリロードする */
+	void ReloadGun(AGunBase* Gun);
+
+	bool IsGunTiltedSideways(const AGunBase* Gun) const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Player")
 	FOnPlayerDefeated OnPlayerDefeated;
@@ -274,8 +279,24 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> CreatedActions;
 
+	/** 左右の手に持っている銃(二丁拳銃、設計書 3章) */
 	UPROPERTY(Transient)
-	TObjectPtr<AGunBase> HeldGun;
+	TObjectPtr<AGunBase> LeftGun;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> RightGun;
+
+	/** 空いた手で両手持ちに添えている銃と、予備マガジンを挿す先の銃 */
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> SupportedGun;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> MagazineTargetGun;
+
+	TObjectPtr<AGunBase>& GunIn(bool bLeftHand) { return bLeftHand ? LeftGun : RightGun; }
+	AGunBase* GunIn(bool bLeftHand) const { return bLeftHand ? LeftGun.Get() : RightGun.Get(); }
+	USceneComponent* GetSideHand(bool bLeftHand) const { return GetHand(IsDominant(bLeftHand)); }
+	static EControllerHand GetSideControllerHand(bool bLeftHand) { return bLeftHand ? EControllerHand::Left : EControllerHand::Right; }
 
 	UPROPERTY(Transient)
 	TObjectPtr<AMagazine> HeldMagazine;

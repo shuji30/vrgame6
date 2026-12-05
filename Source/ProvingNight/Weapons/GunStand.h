@@ -31,10 +31,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Stand")
 	TSubclassOf<AGunBase> GunClass;
 
+	/** 二丁拳銃用のもう1丁(設計書 3章)。反対の手で掴む。未設定なら置かない */
+	UPROPERTY(VisibleAnywhere, Category = "Stand")
+	TObjectPtr<USceneComponent> SecondGunPoint;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Stand")
+	TSubclassOf<AGunBase> SecondGunClass;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Stand")
 	FLinearColor TableColor = FLinearColor(0.05f, 0.06f, 0.08f);
 
 private:
+	AGunBase* SpawnGun(TSubclassOf<AGunBase> Class, USceneComponent* Point);
+
 	UPROPERTY(Transient)
 	TObjectPtr<AGunBase> Gun;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> SecondGun;
 };

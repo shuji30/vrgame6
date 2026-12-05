@@ -154,12 +154,28 @@ void AVRShooterPawn::BeginPlay()
 #if !UE_BUILD_SHIPPING
 void AVRShooterPawn::AutoTestStep()
 {
-	if (!HeldGun)
+	// 利き手、続けて反対の手で銃を掴む(二丁拳銃)
+	if (!GunIn(bLeftHanded))
 	{
 		HandleGrip(bLeftHanded);
-		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab %s"), HeldGun ? TEXT("ok") : TEXT("failed"));
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab %s"), GunIn(bLeftHanded) ? TEXT("ok") : TEXT("failed"));
 		return;
 	}
+	if (!GunIn(!bLeftHanded) && !FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestOneGun")))
+	{
+		static bool bTriedSecond = false;
+		if (!bTriedSecond)
+		{
+			bTriedSecond = true;
+			HandleGrip(!bLeftHanded);
+			UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab second %s"), GunIn(!bLeftHanded) ? TEXT("ok") : TEXT("none"));
+			return;
+		}
+	}
+	// 撃つ銃: 2丁あれば交互に
+	static bool bUseOffHand = false;
+	bUseOffHand = !bUseOffHand && GunIn(!bLeftHanded) != nullptr;
+	AGunBase* HeldGun = GunIn(bUseOffHand ? !bLeftHanded : bLeftHanded);
 
 	// -PNAutoTestPassive: 撃たずに見ているだけ(被弾と GAME OVER の確認)。途中で画面を撮る
 	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestPassive")))
@@ -209,7 +225,7 @@ void AVRShooterPawn::AutoTestStep()
 
 	if (HeldGun->GetAmmo() <= 0)
 	{
-		OnDesktopReload(FInputActionValue());
+		ReloadGun(HeldGun);
 		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: reload"));
 		return;
 	}
@@ -350,38 +366,42 @@ void AVRShooterPawn::OnTrackpadRight(const FInputActionValue&) { HandleTrackpad(
 
 void AVRShooterPawn::HandleGrip(bool bLeftHand)
 {
-	// 銃を掴む・放すは利き手のグリップ(押すごとに切り替え)
-	if (!IsDominant(bLeftHand))
+	// グリップで、その手の近くの銃を掴む(二丁拳銃、設計書 3章)。一度持った銃は放さない
+	if (AGunBase* Held = GunIn(bLeftHand))
 	{
-		return;
-	}
-	if (HeldGun)
-	{
-		// 一度持った銃は放さない(設計書 3章)。弾切れで銃を横に倒しているときだけリロード
-		if (HeldGun->GetAmmo() <= 0 && IsHeldGunTiltedSideways())
+		// 弾切れで銃を横に倒しているときだけリロード(かんたんリロード)
+		if (Held->GetAmmo() <= 0 && IsGunTiltedSideways(Held))
 		{
-			ReloadHeldGun();
+			ReloadGun(Held);
 		}
 		return;
 	}
-	USceneComponent* Hand = GetHand(true);
+	// 空いた手が両手持ちや予備マガジンに使われていたら、先に終える
+	if (SupportedGun || MagazineTargetGun)
+	{
+		HandleTriggerReleased(bLeftHand);
+	}
+	USceneComponent* Hand = GetSideHand(bLeftHand);
 	if (AGunBase* Gun = FindGrabbableGun(Hand))
 	{
-		HeldGun = Gun;
+		GunIn(bLeftHand) = Gun;
 		Gun->SetOwner(this);
-		Gun->Grab(Hand, GetControllerHand(true), !bDesktopMode);
+		Gun->Grab(Hand, GetSideControllerHand(bLeftHand), !bDesktopMode);
 	}
 }
 
 void AVRShooterPawn::ReleaseGun()
 {
-	if (!HeldGun)
+	for (const bool bLeft : { true, false })
 	{
-		return;
+		if (AGunBase* Gun = GunIn(bLeft))
+		{
+			Gun->Release();
+			GunIn(bLeft) = nullptr;
+		}
 	}
-	HeldGun->Release();
-	HeldGun = nullptr;
 	bSupporting = false;
+	SupportedGun = nullptr;
 }
 
 AGunBase* AVRShooterPawn::FindGrabbableGun(USceneComponent* Hand) const
@@ -407,33 +427,38 @@ AGunBase* AVRShooterPawn::FindGrabbableGun(USceneComponent* Hand) const
 
 void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
 {
-	if (IsDominant(bLeftHand))
+	// 銃を持っている手なら、その銃を撃つ
+	if (AGunBase* Gun = GunIn(bLeftHand))
 	{
-		if (HeldGun)
-		{
-			HeldGun->Fire();
-		}
+		Gun->Fire();
 		return;
 	}
 
-	// 反対の手: 銃に添えれば両手持ち、腰に下ろしていれば予備マガジンを掴む
-	USceneComponent* OffHand = GetHand(false);
-	if (HeldGun && FVector::Dist(OffHand->GetComponentLocation(), HeldGun->GetSupportGripLocation()) <= SupportGripRadius)
+	// 空いた手: もう一方の手の銃に添えれば両手持ち、腰に下ろしていれば予備マガジンを掴む
+	AGunBase* OtherGun = GunIn(!bLeftHand);
+	if (!OtherGun)
 	{
-		bSupporting = true;
-		HeldGun->SetTwoHanded(true);
 		return;
 	}
-	if (!HeldMagazine && HeldGun && (bDesktopMode || IsHandAtHip(OffHand)))
+	USceneComponent* FreeHand = GetSideHand(bLeftHand);
+	if (FVector::Dist(FreeHand->GetComponentLocation(), OtherGun->GetSupportGripLocation()) <= SupportGripRadius)
+	{
+		bSupporting = true;
+		SupportedGun = OtherGun;
+		OtherGun->SetTwoHanded(true);
+		return;
+	}
+	if (!HeldMagazine && (bDesktopMode || IsHandAtHip(FreeHand)))
 	{
 		FActorSpawnParameters Params;
 		Params.Owner = this;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		HeldMagazine = GetWorld()->SpawnActor<AMagazine>(HeldGun->GetMagazineClass(), OffHand->GetComponentTransform(), Params);
+		HeldMagazine = GetWorld()->SpawnActor<AMagazine>(OtherGun->GetMagazineClass(), FreeHand->GetComponentTransform(), Params);
 		if (HeldMagazine)
 		{
-			HeldMagazine->Refill(HeldGun->GetMagazineSize());
-			HeldMagazine->AttachToHand(OffHand);
+			MagazineTargetGun = OtherGun;
+			HeldMagazine->Refill(OtherGun->GetMagazineSize());
+			HeldMagazine->AttachToHand(FreeHand);
 			GetWorldTimerManager().SetTimer(MagazineTimer, this, &AVRShooterPawn::CheckMagazineInsert, MagazineCheckInterval, true);
 		}
 	}
@@ -441,17 +466,19 @@ void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
 
 void AVRShooterPawn::HandleTriggerReleased(bool bLeftHand)
 {
-	if (IsDominant(bLeftHand))
+	// 銃を持っている手は両手持ちも予備マガジンもしない
+	if (GunIn(bLeftHand))
 	{
 		return;
 	}
 	if (bSupporting)
 	{
 		bSupporting = false;
-		if (HeldGun)
+		if (SupportedGun)
 		{
-			HeldGun->SetTwoHanded(false);
+			SupportedGun->SetTwoHanded(false);
 		}
+		SupportedGun = nullptr;
 	}
 	// トリガーを引いている間だけマガジンを持つ
 	if (HeldMagazine)
@@ -460,13 +487,15 @@ void AVRShooterPawn::HandleTriggerReleased(bool bLeftHand)
 		HeldMagazine = nullptr;
 		GetWorldTimerManager().ClearTimer(MagazineTimer);
 	}
+	MagazineTargetGun = nullptr;
 }
 
 void AVRShooterPawn::HandleTrackpad(bool bLeftHand)
 {
-	if (IsDominant(bLeftHand) && HeldGun)
+	// その手の銃のマガジンを抜く
+	if (AGunBase* Gun = GunIn(bLeftHand))
 	{
-		HeldGun->EjectMagazine();
+		Gun->EjectMagazine();
 	}
 }
 
@@ -479,20 +508,22 @@ bool AVRShooterPawn::IsHandAtHip(USceneComponent* Hand) const
 
 void AVRShooterPawn::CheckMagazineInsert()
 {
-	if (!HeldMagazine || !HeldGun)
+	AGunBase* Gun = MagazineTargetGun;
+	if (!HeldMagazine || !Gun)
 	{
 		GetWorldTimerManager().ClearTimer(MagazineTimer);
 		return;
 	}
-	if (HeldGun->HasMagazine())
+	if (Gun->HasMagazine())
 	{
 		return;
 	}
-	if (FVector::Dist(HeldMagazine->GetActorLocation(), HeldGun->GetMagWellLocation()) <= MagazineInsertRadius)
+	if (FVector::Dist(HeldMagazine->GetActorLocation(), Gun->GetMagWellLocation()) <= MagazineInsertRadius)
 	{
-		if (HeldGun->InsertMagazine(HeldMagazine))
+		if (Gun->InsertMagazine(HeldMagazine))
 		{
 			HeldMagazine = nullptr;
+			MagazineTargetGun = nullptr;
 			GetWorldTimerManager().ClearTimer(MagazineTimer);
 		}
 	}
@@ -504,27 +535,37 @@ void AVRShooterPawn::OnDesktopReload(const FInputActionValue&)
 	ReloadHeldGun();
 }
 
-bool AVRShooterPawn::IsHeldGunTiltedSideways() const
+bool AVRShooterPawn::IsGunTiltedSideways(const AGunBase* Gun) const
 {
+	if (!Gun)
+	{
+		return false;
+	}
 	// 銃の上方向とワールドの上方向のなす角で判定する(左右どちらに倒してもよい)
-	const float CosAngle = FVector::DotProduct(HeldGun->GetActorUpVector(), FVector::UpVector);
+	const float CosAngle = FVector::DotProduct(Gun->GetActorUpVector(), FVector::UpVector);
 	return CosAngle <= FMath::Cos(FMath::DegreesToRadians(TiltReloadAngleDegrees));
 }
 
 void AVRShooterPawn::ReloadHeldGun()
 {
-	if (!HeldGun)
+	ReloadGun(LeftGun);
+	ReloadGun(RightGun);
+}
+
+void AVRShooterPawn::ReloadGun(AGunBase* Gun)
+{
+	if (!Gun)
 	{
 		return;
 	}
-	HeldGun->EjectMagazine();
+	Gun->EjectMagazine();
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AMagazine* Mag = GetWorld()->SpawnActor<AMagazine>(HeldGun->GetMagazineClass(), HeldGun->GetActorTransform(), Params))
+	if (AMagazine* Mag = GetWorld()->SpawnActor<AMagazine>(Gun->GetMagazineClass(), Gun->GetActorTransform(), Params))
 	{
-		Mag->Refill(HeldGun->GetMagazineSize());
-		HeldGun->InsertMagazine(Mag);
+		Mag->Refill(Gun->GetMagazineSize());
+		Gun->InsertMagazine(Mag);
 	}
 }
 
