@@ -7,6 +7,7 @@
 
 class AEnemyBase;
 class AEnemyProjectile;
+class AEnemyExplosion;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSceneCleared);
 
@@ -30,6 +31,9 @@ public:
 	/** 敵弾を撃つ(プールから出す) */
 	void FireProjectile(const FVector& Start, const FVector& Direction, float Speed, float Damage);
 
+	/** 破壊演出を出す(プールから出す) */
+	void PlayExplosion(const FVector& Location, const FLinearColor& Color, float Scale);
+
 	/** 撃破の通知を受ける相手(GameState)と、その UFUNCTION 名。プールの敵すべてに付ける */
 	void SetDefeatListener(UObject* Listener, FName FunctionName);
 
@@ -52,6 +56,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Spawner", meta = (ClampMin = "0"))
 	int32 InitialProjectilePool = 16;
 
+	/** 破壊演出のクラスと、最初に作っておく数 */
+	UPROPERTY(EditDefaultsOnly, Category = "Spawner")
+	TSubclassOf<AEnemyExplosion> ExplosionClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Spawner", meta = (ClampMin = "0"))
+	int32 InitialExplosionPool = 6;
+
 	/** 敵1種類につき最初に作っておく数 */
 	UPROPERTY(EditDefaultsOnly, Category = "Spawner", meta = (ClampMin = "0"))
 	int32 InitialEnemyPoolPerClass = 4;
@@ -61,6 +72,7 @@ private:
 	AEnemyBase* AcquireEnemy(TSubclassOf<AEnemyBase> EnemyClass);
 	AEnemyBase* SpawnPooledEnemy(TSubclassOf<AEnemyBase> EnemyClass);
 	AEnemyProjectile* AcquireProjectile();
+	AEnemyExplosion* AcquireExplosion();
 	void PrewarmPool(TSubclassOf<AEnemyBase> EnemyClass);
 	FVector ToWorld(float AngleDegrees, float Distance, float Height) const;
 
@@ -72,6 +84,9 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<AEnemyProjectile>> ProjectilePool;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AEnemyExplosion>> ExplosionPool;
 
 	FStageSceneDefinition CurrentScene;
 	TWeakObjectPtr<AActor> PlayerActor;

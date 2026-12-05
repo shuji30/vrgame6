@@ -230,10 +230,15 @@ void AVRShooterPawn::AutoTestStep()
 		++Shots;
 		if (Shots == 4 || Shots == 9)
 		{
-			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			// 撃破の演出が広がるのを待ってから撮る
+			FTimerHandle ShotTimer;
+			GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 			{
-				PC->ConsoleCommand(TEXT("HighResShot 1"));
-			}
+				if (APlayerController* PC = Cast<APlayerController>(GetController()))
+				{
+					PC->ConsoleCommand(TEXT("HighResShot 1"));
+				}
+			}), 0.1f, false);
 		}
 	}
 }

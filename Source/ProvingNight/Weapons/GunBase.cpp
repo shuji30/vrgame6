@@ -1,6 +1,7 @@
 #include "Weapons/GunBase.h"
 #include "Weapons/Magazine.h"
 #include "Weapons/Casing.h"
+#include "Haptics/HapticFeedbackEffect_Curve.h"
 #include "Data/GunDataAsset.h"
 #include "Core/Damageable.h"
 #include "Core/ShooterGameState.h"
@@ -465,8 +466,20 @@ void AGunBase::PlayHaptic(float Amplitude, float Duration)
 	{
 		return;
 	}
-	PC->SetHapticsByValue(GetData()->HapticFrequency, Amplitude, HeldHand);
-	GetWorld()->GetTimerManager().SetTimer(HapticTimer, this, &AGunBase::StopHaptic, Duration, false);
+	// OpenXR は1回の指示でごく短い振動しか出さないので、毎フレーム送り直してくれる振動エフェクトで鳴らす。
+	// 振幅 1 の曲線を長さごとに1つ作って使い回し、強さは再生時の倍率で変える
+	TObjectPtr<UHapticFeedbackEffect_Curve>& Effect = HapticEffects.FindOrAdd(Duration);
+	if (!Effect)
+	{
+		Effect = NewObject<UHapticFeedbackEffect_Curve>(this);
+		FRichCurve* AmpCurve = Effect->HapticDetails.Amplitude.GetRichCurve();
+		AmpCurve->AddKey(0.f, 1.f);
+		AmpCurve->AddKey(Duration, 1.f);
+		FRichCurve* FreqCurve = Effect->HapticDetails.Frequency.GetRichCurve();
+		FreqCurve->AddKey(0.f, GetData()->HapticFrequency);
+		FreqCurve->AddKey(Duration, GetData()->HapticFrequency);
+	}
+	PC->PlayHapticEffect(Effect, HeldHand, Amplitude, false);
 }
 
 void AGunBase::StopHaptic()
@@ -474,7 +487,7 @@ void AGunBase::StopHaptic()
 	const APawn* OwnerPawn = Cast<APawn>(GetAttachParentActor());
 	if (APlayerController* PC = OwnerPawn ? Cast<APlayerController>(OwnerPawn->GetController()) : nullptr)
 	{
-		PC->SetHapticsByValue(0.f, 0.f, HeldHand);
+		PC->StopHapticEffect(HeldHand);
 	}
 }
 

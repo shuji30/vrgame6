@@ -7,6 +7,7 @@
 class UGunDataAsset;
 class AMagazine;
 class ACasing;
+class UHapticFeedbackEffect_Curve;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UTextRenderComponent;
@@ -282,4 +283,8 @@ private:
 	FTimerHandle ImpactTimer;
 	bool bTracerShownThisShot = false;
 	FTimerHandle HapticTimer;
+
+	/** 振動エフェクト(長さごとに1つ) */
+	UPROPERTY(Transient)
+	TMap<float, TObjectPtr<UHapticFeedbackEffect_Curve>> HapticEffects;
 };

@@ -145,6 +145,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
 	float DefeatSoundVolume = 0.6f;
 
+	/** 破壊演出の破片の色と大きさの倍率 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
+	FLinearColor ExplosionColor = FLinearColor(0.9f, 0.05f, 0.1f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback", meta = (ClampMin = "0.1"))
+	float ExplosionScale = 1.f;
+
 	/** ロックオンサイトの大きさ(cm、半径)。開始と終了 */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|LockOn")
 	float RingStartRadius = 120.f;

@@ -73,6 +73,10 @@ enemy_props = {
 for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy"]:
     set_cdo(path, enemy_props)
 
+# 破壊演出の破片の色と大きさ(標的は赤、ドローンは暗い金属色で少し大きく)
+set_cdo("/Game/Enemies/BP_TargetEnemy", {"explosion_color": unreal.LinearColor(0.9, 0.05, 0.1, 1), "explosion_scale": 1.0})
+set_cdo("/Game/Enemies/BP_DroneEnemy", {"explosion_color": unreal.LinearColor(0.25, 0.27, 0.3, 1), "explosion_scale": 1.3})
+
 # BGM
 set_cdo("/Game/Core/BP_ShooterGameMode", {"music": sounds["BGM_Stage1_Loop"], "music_volume": 0.6})
 log("[PN] import_placeholder_sounds done")

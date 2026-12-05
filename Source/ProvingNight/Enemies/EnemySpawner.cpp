@@ -1,12 +1,14 @@
 #include "Enemies/EnemySpawner.h"
 #include "Enemies/EnemyBase.h"
 #include "Enemies/EnemyProjectile.h"
+#include "Enemies/EnemyExplosion.h"
 #include "ProvingNight.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
 AEnemySpawner::AEnemySpawner()
 {
+	ExplosionClass = AEnemyExplosion::StaticClass();
 	PrimaryActorTick.bCanEverTick = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	ProjectileClass = AEnemyProjectile::StaticClass();
@@ -18,6 +20,42 @@ void AEnemySpawner::BeginPlay()
 	for (int32 i = 0; i < InitialProjectilePool; ++i)
 	{
 		AcquireProjectile();
+	}
+	for (int32 i = 0; i < InitialExplosionPool; ++i)
+	{
+		AcquireExplosion();
+	}
+}
+
+AEnemyExplosion* AEnemySpawner::AcquireExplosion()
+{
+	for (AEnemyExplosion* Explosion : ExplosionPool)
+	{
+		if (Explosion && !Explosion->IsPlaying())
+		{
+			return Explosion;
+		}
+	}
+	if (!ExplosionClass)
+	{
+		return nullptr;
+	}
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AEnemyExplosion* Explosion = GetWorld()->SpawnActor<AEnemyExplosion>(ExplosionClass, GetActorTransform(), Params);
+	if (Explosion)
+	{
+		ExplosionPool.Add(Explosion);
+	}
+	return Explosion;
+}
+
+void AEnemySpawner::PlayExplosion(const FVector& Location, const FLinearColor& Color, float Scale)
+{
+	if (AEnemyExplosion* Explosion = AcquireExplosion())
+	{
+		Explosion->Play(Location, Color, Scale);
 	}
 }
 

@@ -70,8 +70,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
 	float DryFireHapticAmplitude = 0.2f;
 
+	/** 振動の周波数。0 はランタイムの既定値(OpenXR では 0 が「指定なし」。1 だと 1Hz と解釈されて震えないことがある) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")
-	float HapticFrequency = 1.f;
+	float HapticFrequency = 0.f;
 
 	/** マズルフラッシュの点灯時間(秒) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun|Feedback")

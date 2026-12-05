@@ -114,13 +114,13 @@ bool AEnemyBase::ReceiveShot_Implementation(const FShotHitInfo& Hit)
 	const bool bWeak = IsWeakpointHit(Hit);
 	Health -= Hit.Damage * (bWeak ? Stats.WeakpointDamageMultiplier : 1.f);
 
-	if (USoundBase* Sound = (bWeak && WeakpointHitSound) ? WeakpointHitSound.Get() : HitSound.Get())
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.HitLocation, HitSoundVolume, bWeak ? WeakpointHitSoundPitch : HitSoundPitch);
-	}
-
 	if (Health <= 0.f)
 	{
+		// 倒したときは命中音を鳴らさず、爆発音と破壊演出だけにする
+		if (AEnemySpawner* Spawner = CurrentActivation.Spawner.Get())
+		{
+			Spawner->PlayExplosion(GetActorLocation(), ExplosionColor, ExplosionScale);
+		}
 		const int32 Score = FMath::RoundToInt(Stats.BaseScore * (bWeak ? Stats.BullseyeScoreMultiplier : 1.f));
 		if (USoundBase* Sound = DefeatSound ? DefeatSound.Get() : HitSound.Get())
 		{
@@ -131,6 +131,10 @@ bool AEnemyBase::ReceiveShot_Implementation(const FShotHitInfo& Hit)
 	}
 	else
 	{
+		if (USoundBase* Sound = (bWeak && WeakpointHitSound) ? WeakpointHitSound.Get() : HitSound.Get())
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.HitLocation, HitSoundVolume, bWeak ? WeakpointHitSoundPitch : HitSoundPitch);
+		}
 		FlashHit(bWeak);
 	}
 	return true;

@@ -68,19 +68,22 @@ def fade_out(x, sec=0.01):
     return x
 
 
-# ---------- 銃声: バキューン(大きな破裂「バ」+ 高い音が下がりながら尾を引く「キューン」) ----------
-L = 0.95
+# ---------- 銃声: 重低音のバキューン ----------
+# 「バ」: 鋭い破裂 + 太い爆風 + 胸に来る重低音。「キューン」は低めで短く、主役は低音と破裂にする。
+# 最後に軽く歪ませて(tanh)、音量を上げずに迫力を出す
+L = 1.1
 t = t_axis(L)
-crack = highpass(noise(L), 1500) * env_exp(L, 0.015) * 1.3
-body = lowpass(noise(L), 2500) * env_exp(L, 0.07) * 1.0
-thump = sweep(L, 160, 40) * env_exp(L, 0.12) * 1.4
-# キューン: 3200Hz から 700Hz へ下がる音に、少し揺れ(ビブラート)を付ける。破裂の直後から立ち上げる
-f = 3200 * (700 / 3200) ** (t / L) * (1 + 0.02 * np.sin(2 * np.pi * 28 * t))
-whine = np.sin(2 * np.pi * np.cumsum(f) / SR)
-whine_env = np.minimum(1, t / 0.04) * np.exp(-t / 0.35) * 0.45
-gun = crack + body + thump + whine * whine_env
+crack = highpass(noise(L), 1800) * env_exp(L, 0.01) * 1.4
+blast = lowpass(noise(L), 1800) * env_exp(L, 0.11) * 1.6
+sub = sweep(L, 130, 34) * env_exp(L, 0.28) * 2.6          # 重低音: 130Hz から 34Hz へ下がる
+punch = np.sin(2 * np.pi * 62 * t) * env_exp(L, 0.07) * 1.5  # 立ち上がりの押し
+f = 1500 * (380 / 1500) ** (t / 0.5)
+kyun = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.minimum(1, t / 0.03) * np.exp(-t / 0.16) * 0.35
+room = lowpass(noise(L), 700) * np.minimum(1, t / 0.05) * np.exp(-t / 0.35) * 0.35   # 射撃場の残響
+gun = crack + blast + sub + punch + kyun + room
+gun = np.tanh(gun * 1.8)
 gun[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))
-save("SW_Gun_Fire", fade_out(gun, 0.05), peak_db=-0.3)
+save("SW_Gun_Fire", fade_out(gun, 0.08), peak_db=-0.3)
 
 # ---------- 空撃ち: 乾いたカチッ ----------
 L = 0.09
@@ -102,21 +105,23 @@ j = int(SR * 0.125)
 reload[j:j + len(stop)] += stop
 save("SW_Gun_Reload", fade_out(reload), peak_db=-2)
 
-# ---------- 命中: 金属の板に当たったキン ----------
-L = 0.3
-t = t_axis(L)
-ping = sum(np.sin(2 * np.pi * f * t) * a for f, a in [(1250, 1.0), (1910, 0.6), (2730, 0.4), (3980, 0.2)])
-hit = ping * env_exp(L, 0.06) + highpass(noise(L), 2000) * env_exp(L, 0.004) * 0.8
-save("SW_Hit", fade_out(hit), peak_db=-3)
-
-# ---------- 弱点に命中: 高く明るい2連の音 ----------
+# ---------- 命中(倒しきれなかったとき): 硬いものに弾が食い込む「ドスッ」+ 火花のパチッ ----------
 L = 0.35
 t = t_axis(L)
-tone = np.sin(2 * np.pi * 1760 * t) + 0.5 * np.sin(2 * np.pi * 2640 * t)
-weak = tone * env_exp(L, 0.05)
-second = np.concatenate([np.zeros(int(SR * 0.07)), (np.sin(2 * np.pi * 2349 * t) + 0.5 * np.sin(2 * np.pi * 3520 * t)) * env_exp(L, 0.07)])
-weak = fit(weak, len(second)) + second * 0.8
-save("SW_HitWeakpoint", fade_out(weak), peak_db=-3)
+thud = sweep(L, 180, 60) * env_exp(L, 0.05) * 1.4
+smack = lowpass(noise(L), 2500) * env_exp(L, 0.025)
+spark = highpass(noise(L), 5000) * env_exp(L, 0.01) * 0.6
+hit = np.tanh((thud + smack + spark) * 1.5)
+save("SW_Hit", fade_out(hit), peak_db=-1)
+
+# ---------- 弱点に命中: 鋭い「バシッ」+ 小さな破裂 ----------
+L = 0.4
+t = t_axis(L)
+snap = highpass(noise(L), 2500) * env_exp(L, 0.012) * 1.3
+pop = sweep(L, 260, 70) * env_exp(L, 0.06) * 1.2
+crackle = lowpass(highpass(noise(L), 1500), 6000) * env_exp(L, 0.05) * 0.5
+weak = np.tanh((snap + pop + crackle) * 1.6)
+save("SW_HitWeakpoint", fade_out(weak), peak_db=-1)
 
 # ---------- 撃破: 派手な爆発(破裂 + 低音のうなり + 爆風 + 破片 + 金属の残響) ----------
 L = 1.4
