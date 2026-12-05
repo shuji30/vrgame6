@@ -1,0 +1,482 @@
+#include "Core/VRShooterPawn.h"
+#include "Core/ShooterGameState.h"
+#include "Weapons/GunBase.h"
+#include "Weapons/Magazine.h"
+#include "ProvingNight.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "MotionControllerComponent.h"
+#include "HeadMountedDisplayFunctionLibrary.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+
+AVRShooterPawn::AVRShooterPawn()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	AutoPossessPlayer = EAutoReceiveInput::Player0;
+
+	VROrigin = CreateDefaultSubobject<USceneComponent>(TEXT("VROrigin"));
+	SetRootComponent(VROrigin);
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(VROrigin);
+	Camera->bLockToHmd = true;
+
+	HeadCollision = CreateDefaultSubobject<USphereComponent>(TEXT("HeadCollision"));
+	HeadCollision->SetupAttachment(Camera);
+	HeadCollision->InitSphereRadius(15.f);
+	// 敵弾(WorldDynamic)とだけ重なる。銃の射線は通す
+	HeadCollision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	HeadCollision->SetCollisionObjectType(ECC_Pawn);
+	HeadCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	HeadCollision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	HeadCollision->SetGenerateOverlapEvents(true);
+
+	// Aim ポーズ: X がコントローラーの指す向き
+	LeftController = CreateDefaultSubobject<UMotionControllerComponent>(TEXT("LeftController"));
+	LeftController->SetupAttachment(VROrigin);
+	LeftController->SetTrackingMotionSource(TEXT("LeftAim"));
+
+	RightController = CreateDefaultSubobject<UMotionControllerComponent>(TEXT("RightController"));
+	RightController->SetupAttachment(VROrigin);
+	RightController->SetTrackingMotionSource(TEXT("RightAim"));
+
+	DesktopLeftHand = CreateDefaultSubobject<USceneComponent>(TEXT("DesktopLeftHand"));
+	DesktopLeftHand->SetupAttachment(Camera);
+	DesktopRightHand = CreateDefaultSubobject<USceneComponent>(TEXT("DesktopRightHand"));
+	DesktopRightHand->SetupAttachment(Camera);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	auto MakeHand = [&](const TCHAR* Name, USceneComponent* Parent)
+	{
+		UStaticMeshComponent* Hand = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Hand->SetupAttachment(Parent);
+		Hand->SetStaticMesh(CubeFinder.Object);
+		Hand->SetMaterial(0, MatFinder.Object);
+		// 仮の手: 握りこぶし大の箱
+		Hand->SetRelativeScale3D(FVector(0.09f, 0.05f, 0.09f));
+		Hand->SetRelativeLocation(FVector(-6.f, 0.f, -4.f));
+		Hand->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Hand->CastShadow = false;
+		return Hand;
+	};
+	LeftHandMesh = MakeHand(TEXT("LeftHandMesh"), LeftController);
+	RightHandMesh = MakeHand(TEXT("RightHandMesh"), RightController);
+
+	HealthText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("HealthText"));
+	HealthText->SetupAttachment(LeftController);
+	HealthText->SetRelativeLocationAndRotation(FVector(-10.f, 0.f, 6.f), FRotator(60.f, 180.f, 0.f));
+	HealthText->SetWorldSize(3.f);
+	HealthText->SetHorizontalAlignment(EHTA_Center);
+	HealthText->SetTextRenderColor(FColor(80, 255, 120));
+	HealthText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	PauseText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("PauseText"));
+	PauseText->SetupAttachment(Camera);
+	PauseText->SetRelativeLocationAndRotation(FVector(120.f, 0.f, 0.f), FRotator(0.f, 180.f, 0.f));
+	PauseText->SetWorldSize(10.f);
+	PauseText->SetHorizontalAlignment(EHTA_Center);
+	PauseText->SetVerticalAlignment(EVRTA_TextCenter);
+	PauseText->SetText(FText::FromString(TEXT("PAUSED")));
+	PauseText->SetTextRenderColor(FColor(0, 220, 255));
+	PauseText->SetVisibility(false);
+	PauseText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// 設計書 3章の割り当て。画面で試すためのキーも並べる
+	LeftGripKeys = { EKeys::Vive_Left_Grip_Click };
+	RightGripKeys = { EKeys::Vive_Right_Grip_Click, EKeys::G, EKeys::RightMouseButton };
+	LeftTriggerKeys = { EKeys::Vive_Left_Trigger_Click, EKeys::F };
+	RightTriggerKeys = { EKeys::Vive_Right_Trigger_Click, EKeys::LeftMouseButton, EKeys::SpaceBar };
+	LeftTrackpadKeys = { EKeys::Vive_Left_Trackpad_Click };
+	RightTrackpadKeys = { EKeys::Vive_Right_Trackpad_Click, EKeys::E };
+	MenuKeys = { EKeys::Vive_Left_Menu_Click, EKeys::Vive_Right_Menu_Click, EKeys::P };
+	DesktopReloadKeys = { EKeys::R };
+}
+
+void AVRShooterPawn::BeginPlay()
+{
+	Super::BeginPlay();
+
+	bDesktopMode = !UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+	if (bDesktopMode)
+	{
+		// HMD がないとき: 目の高さにカメラを置き、マウスで向きを変える
+		Camera->SetRelativeLocation(FVector(0.f, 0.f, DesktopEyeHeight));
+		Camera->bUsePawnControlRotation = true;
+		DesktopRightHand->SetRelativeLocation(DesktopRightHandOffset);
+		DesktopLeftHand->SetRelativeLocation(DesktopLeftHandOffset);
+		LeftHandMesh->SetVisibility(false);
+		RightHandMesh->SetVisibility(false);
+		HealthText->AttachToComponent(DesktopLeftHand, FAttachmentTransformRules::KeepRelativeTransform);
+		HealthText->SetRelativeLocationAndRotation(FVector(10.f, -10.f, 8.f), FRotator(20.f, 160.f, 0.f));
+		UE_LOG(LogProvingNight, Log, TEXT("HMD not found: desktop mode"));
+	}
+	else
+	{
+		// 立って遊ぶ前提で、床を高さ0にする
+		UHeadMountedDisplayFunctionLibrary::SetTrackingOrigin(EHMDTrackingOrigin::LocalFloor);
+		// 体力表示は利き手でない側の手首
+		HealthText->AttachToComponent(bLeftHanded ? RightController : LeftController, FAttachmentTransformRules::KeepRelativeTransform);
+	}
+
+	ResetHealth();
+}
+
+UInputAction* AVRShooterPawn::MakeAction(const TCHAR* Name, const TArray<FKey>& Keys, bool bAxis2D)
+{
+	UInputAction* Action = NewObject<UInputAction>(this, Name);
+	Action->ValueType = bAxis2D ? EInputActionValueType::Axis2D : EInputActionValueType::Boolean;
+	for (const FKey& Key : Keys)
+	{
+		MappingContext->MapKey(Action, Key);
+	}
+	CreatedActions.Add(Action);
+	return Action;
+}
+
+void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!Input)
+	{
+		UE_LOG(LogProvingNight, Error, TEXT("Enhanced Input is not the default input component"));
+		return;
+	}
+
+	// 割り当ては Pawn の設定(キーの配列)から作る。他のコントローラーはキーを足せば使える
+	CreatedActions.Reset();
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ProvingNight"));
+	UInputAction* GripL = MakeAction(TEXT("IA_Grip_Left"), LeftGripKeys);
+	UInputAction* GripR = MakeAction(TEXT("IA_Grip_Right"), RightGripKeys);
+	UInputAction* TriggerL = MakeAction(TEXT("IA_Trigger_Left"), LeftTriggerKeys);
+	UInputAction* TriggerR = MakeAction(TEXT("IA_Trigger_Right"), RightTriggerKeys);
+	UInputAction* PadL = MakeAction(TEXT("IA_Trackpad_Left"), LeftTrackpadKeys);
+	UInputAction* PadR = MakeAction(TEXT("IA_Trackpad_Right"), RightTrackpadKeys);
+	UInputAction* Menu = MakeAction(TEXT("IA_Menu"), MenuKeys);
+	Menu->bTriggerWhenPaused = true;
+	UInputAction* Reload = MakeAction(TEXT("IA_DesktopReload"), DesktopReloadKeys);
+	UInputAction* Look = MakeAction(TEXT("IA_DesktopLook"), { EKeys::Mouse2D }, true);
+
+	Input->BindAction(GripL, ETriggerEvent::Started, this, &AVRShooterPawn::OnGripLeft);
+	Input->BindAction(GripR, ETriggerEvent::Started, this, &AVRShooterPawn::OnGripRight);
+	Input->BindAction(TriggerL, ETriggerEvent::Started, this, &AVRShooterPawn::OnTriggerLeftPressed);
+	Input->BindAction(TriggerR, ETriggerEvent::Started, this, &AVRShooterPawn::OnTriggerRightPressed);
+	Input->BindAction(TriggerL, ETriggerEvent::Completed, this, &AVRShooterPawn::OnTriggerLeftReleased);
+	Input->BindAction(TriggerR, ETriggerEvent::Completed, this, &AVRShooterPawn::OnTriggerRightReleased);
+	Input->BindAction(PadL, ETriggerEvent::Started, this, &AVRShooterPawn::OnTrackpadLeft);
+	Input->BindAction(PadR, ETriggerEvent::Started, this, &AVRShooterPawn::OnTrackpadRight);
+	Input->BindAction(Menu, ETriggerEvent::Started, this, &AVRShooterPawn::OnMenu);
+	Input->BindAction(Reload, ETriggerEvent::Started, this, &AVRShooterPawn::OnDesktopReload);
+	Input->BindAction(Look, ETriggerEvent::Triggered, this, &AVRShooterPawn::OnLook);
+
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Subsystem->ClearAllMappings();
+			Subsystem->AddMappingContext(MappingContext, 0);
+		}
+	}
+}
+
+USceneComponent* AVRShooterPawn::GetHand(bool bDominant) const
+{
+	const bool bLeft = bDominant ? bLeftHanded : !bLeftHanded;
+	if (bDesktopMode)
+	{
+		return bLeft ? DesktopLeftHand.Get() : DesktopRightHand.Get();
+	}
+	return bLeft ? static_cast<USceneComponent*>(LeftController.Get()) : static_cast<USceneComponent*>(RightController.Get());
+}
+
+EControllerHand AVRShooterPawn::GetControllerHand(bool bDominant) const
+{
+	const bool bLeft = bDominant ? bLeftHanded : !bLeftHanded;
+	return bLeft ? EControllerHand::Left : EControllerHand::Right;
+}
+
+// --- 入力の振り分け ---
+void AVRShooterPawn::OnGripLeft(const FInputActionValue&) { HandleGrip(true); }
+void AVRShooterPawn::OnGripRight(const FInputActionValue&) { HandleGrip(false); }
+void AVRShooterPawn::OnTriggerLeftPressed(const FInputActionValue&) { HandleTriggerPressed(true); }
+void AVRShooterPawn::OnTriggerRightPressed(const FInputActionValue&) { HandleTriggerPressed(false); }
+void AVRShooterPawn::OnTriggerLeftReleased(const FInputActionValue&) { HandleTriggerReleased(true); }
+void AVRShooterPawn::OnTriggerRightReleased(const FInputActionValue&) { HandleTriggerReleased(false); }
+void AVRShooterPawn::OnTrackpadLeft(const FInputActionValue&) { HandleTrackpad(true); }
+void AVRShooterPawn::OnTrackpadRight(const FInputActionValue&) { HandleTrackpad(false); }
+
+void AVRShooterPawn::HandleGrip(bool bLeftHand)
+{
+	// 銃を掴む・放すは利き手のグリップ(押すごとに切り替え)
+	if (!IsDominant(bLeftHand))
+	{
+		return;
+	}
+	if (HeldGun)
+	{
+		ReleaseGun();
+		return;
+	}
+	USceneComponent* Hand = GetHand(true);
+	if (AGunBase* Gun = FindGrabbableGun(Hand))
+	{
+		HeldGun = Gun;
+		Gun->SetOwner(this);
+		Gun->Grab(Hand, GetControllerHand(true));
+	}
+}
+
+void AVRShooterPawn::ReleaseGun()
+{
+	if (!HeldGun)
+	{
+		return;
+	}
+	HeldGun->Release();
+	HeldGun = nullptr;
+	bSupporting = false;
+}
+
+AGunBase* AVRShooterPawn::FindGrabbableGun(USceneComponent* Hand) const
+{
+	const float Range = bDesktopMode ? DesktopGrabRange : GrabRadius;
+	AGunBase* Best = nullptr;
+	float BestDist = Range;
+	for (TActorIterator<AGunBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsHeld())
+		{
+			continue;
+		}
+		const float Dist = FVector::Dist(It->GetActorLocation(), Hand->GetComponentLocation());
+		if (Dist <= BestDist)
+		{
+			Best = *It;
+			BestDist = Dist;
+		}
+	}
+	return Best;
+}
+
+void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
+{
+	if (IsDominant(bLeftHand))
+	{
+		if (HeldGun)
+		{
+			HeldGun->Fire();
+		}
+		return;
+	}
+
+	// 反対の手: 銃に添えれば両手持ち、腰に下ろしていれば予備マガジンを掴む
+	USceneComponent* OffHand = GetHand(false);
+	if (HeldGun && FVector::Dist(OffHand->GetComponentLocation(), HeldGun->GetSupportGripLocation()) <= SupportGripRadius)
+	{
+		bSupporting = true;
+		HeldGun->SetTwoHanded(true);
+		return;
+	}
+	if (!HeldMagazine && HeldGun && (bDesktopMode || IsHandAtHip(OffHand)))
+	{
+		FActorSpawnParameters Params;
+		Params.Owner = this;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		HeldMagazine = GetWorld()->SpawnActor<AMagazine>(HeldGun->GetMagazineClass(), OffHand->GetComponentTransform(), Params);
+		if (HeldMagazine)
+		{
+			HeldMagazine->Refill(HeldGun->GetMagazineSize());
+			HeldMagazine->AttachToHand(OffHand);
+			GetWorldTimerManager().SetTimer(MagazineTimer, this, &AVRShooterPawn::CheckMagazineInsert, MagazineCheckInterval, true);
+		}
+	}
+}
+
+void AVRShooterPawn::HandleTriggerReleased(bool bLeftHand)
+{
+	if (IsDominant(bLeftHand))
+	{
+		return;
+	}
+	if (bSupporting)
+	{
+		bSupporting = false;
+		if (HeldGun)
+		{
+			HeldGun->SetTwoHanded(false);
+		}
+	}
+	// トリガーを引いている間だけマガジンを持つ
+	if (HeldMagazine)
+	{
+		HeldMagazine->Drop();
+		HeldMagazine = nullptr;
+		GetWorldTimerManager().ClearTimer(MagazineTimer);
+	}
+}
+
+void AVRShooterPawn::HandleTrackpad(bool bLeftHand)
+{
+	if (IsDominant(bLeftHand) && HeldGun)
+	{
+		HeldGun->EjectMagazine();
+	}
+}
+
+bool AVRShooterPawn::IsHandAtHip(USceneComponent* Hand) const
+{
+	const FVector Head = Camera->GetComponentLocation();
+	const FVector HandLoc = Hand->GetComponentLocation();
+	return (Head.Z - HandLoc.Z) >= HipDropFromHead && FVector::Dist2D(Head, HandLoc) <= HipHorizontalRadius;
+}
+
+void AVRShooterPawn::CheckMagazineInsert()
+{
+	if (!HeldMagazine || !HeldGun)
+	{
+		GetWorldTimerManager().ClearTimer(MagazineTimer);
+		return;
+	}
+	if (HeldGun->HasMagazine())
+	{
+		return;
+	}
+	if (FVector::Dist(HeldMagazine->GetActorLocation(), HeldGun->GetMagWellLocation()) <= MagazineInsertRadius)
+	{
+		if (HeldGun->InsertMagazine(HeldMagazine))
+		{
+			HeldMagazine = nullptr;
+			GetWorldTimerManager().ClearTimer(MagazineTimer);
+		}
+	}
+}
+
+void AVRShooterPawn::OnDesktopReload(const FInputActionValue&)
+{
+	// 画面で試すとき用: 排出して新しいマガジンを入れる
+	if (!HeldGun)
+	{
+		return;
+	}
+	HeldGun->EjectMagazine();
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AMagazine* Mag = GetWorld()->SpawnActor<AMagazine>(HeldGun->GetMagazineClass(), HeldGun->GetActorTransform(), Params))
+	{
+		Mag->Refill(HeldGun->GetMagazineSize());
+		HeldGun->InsertMagazine(Mag);
+	}
+}
+
+void AVRShooterPawn::OnMenu(const FInputActionValue&)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC)
+	{
+		return;
+	}
+	const bool bPause = !UGameplayStatics::IsGamePaused(this);
+	UGameplayStatics::SetGamePaused(this, bPause);
+	PauseText->SetVisibility(bPause);
+}
+
+void AVRShooterPawn::OnLook(const FInputActionValue& Value)
+{
+	if (!bDesktopMode)
+	{
+		return;
+	}
+	const FVector2D Axis = Value.Get<FVector2D>();
+	AddControllerYawInput(Axis.X * DesktopLookSensitivity);
+	AddControllerPitchInput(-Axis.Y * DesktopLookSensitivity);
+}
+
+// --- 体力 ---
+void AVRShooterPawn::ResetHealth()
+{
+	Health = MaxHealth;
+	UpdateHealthText();
+}
+
+void AVRShooterPawn::Heal(float Amount)
+{
+	Health = FMath::Min(MaxHealth, Health + Amount);
+	UpdateHealthText();
+}
+
+void AVRShooterPawn::ApplyPlayerDamage(float Damage)
+{
+	if (!bCanTakeDamage || Health <= 0.f)
+	{
+		return;
+	}
+	Health = FMath::Max(0.f, Health - Damage);
+	UpdateHealthText();
+
+	if (AShooterGameState* GS = GetWorld()->GetGameState<AShooterGameState>())
+	{
+		GS->ResetCombo();
+	}
+
+	// 被弾表現は視界の縁だけ(設計書 3章)。カメラは動かさない
+	DamageTime = GetWorld()->GetTimeSeconds();
+	UpdateDamageVignette();
+	GetWorldTimerManager().SetTimer(VignetteTimer, this, &AVRShooterPawn::UpdateDamageVignette, DamageVignetteUpdateInterval, true);
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetHapticsByValue(1.f, DamageHapticAmplitude, EControllerHand::Left);
+		PC->SetHapticsByValue(1.f, DamageHapticAmplitude, EControllerHand::Right);
+		GetWorldTimerManager().SetTimer(HapticTimer, this, &AVRShooterPawn::StopHaptics, DamageHapticDuration, false);
+	}
+
+	if (Health <= 0.f)
+	{
+		bCanTakeDamage = false;
+		OnPlayerDefeated.Broadcast();
+	}
+}
+
+void AVRShooterPawn::StopHaptics()
+{
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetHapticsByValue(0.f, 0.f, EControllerHand::Left);
+		PC->SetHapticsByValue(0.f, 0.f, EControllerHand::Right);
+	}
+}
+
+void AVRShooterPawn::UpdateDamageVignette()
+{
+	const float Alpha = FMath::Clamp(static_cast<float>((GetWorld()->GetTimeSeconds() - DamageTime) / DamageVignetteTime), 0.f, 1.f);
+	Camera->PostProcessSettings.bOverride_VignetteIntensity = true;
+	Camera->PostProcessSettings.VignetteIntensity = FMath::Lerp(DamageVignetteIntensity, 0.f, Alpha);
+	if (Alpha >= 1.f)
+	{
+		GetWorldTimerManager().ClearTimer(VignetteTimer);
+	}
+}
+
+void AVRShooterPawn::UpdateHealthText()
+{
+	const int32 Shown = FMath::CeilToInt(Health);
+	HealthText->SetText(FText::FromString(FString::Printf(TEXT("HP %d"), Shown)));
+	const float Ratio = MaxHealth > 0.f ? Health / MaxHealth : 0.f;
+	HealthText->SetTextRenderColor(Ratio > 0.5f ? FColor(80, 255, 120) : (Ratio > 0.25f ? FColor(255, 220, 60) : FColor(255, 70, 50)));
+}

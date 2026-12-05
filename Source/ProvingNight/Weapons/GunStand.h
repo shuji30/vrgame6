@@ -1,0 +1,40 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "GunStand.generated.h"
+
+class AGunBase;
+class UStaticMeshComponent;
+
+/** 手元の台。上に銃を置き、放した銃はここに戻る(設計書 2章「手元の銃を掴むと開始」) */
+UCLASS()
+class PROVINGNIGHT_API AGunStand : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AGunStand();
+
+	AGunBase* GetGun() const { return Gun; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stand")
+	TObjectPtr<UStaticMeshComponent> Table;
+
+	/** 銃を置く位置 */
+	UPROPERTY(VisibleAnywhere, Category = "Stand")
+	TObjectPtr<USceneComponent> GunPoint;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Stand")
+	TSubclassOf<AGunBase> GunClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Stand")
+	FLinearColor TableColor = FLinearColor(0.05f, 0.06f, 0.08f);
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> Gun;
+};
