@@ -245,3 +245,6 @@ world.get_world_settings().set_editor_property("default_game_mode", bp_class(bp_
 
 les.save_current_level()
 log("PROVING NIGHT: prototype content built")
+
+# 背景(柱、ブース、天井など)を置き直す。マップを作り直すと消えるため、ここから続けて実行する
+exec(open("D:/Projects/ProvingNight/Scripts/build_range_dressing.py", encoding="utf-8").read())
