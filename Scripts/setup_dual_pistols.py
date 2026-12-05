@@ -42,7 +42,7 @@ set_cdo(bp, {
     "frame_mesh_asset": mesh,
     "slide_mesh_asset": None,
     "trigger_mesh_asset": None,
-    "frame_mesh_transform": unreal.Transform(location=[0, 0, 0], rotation=[0, 0, -90], scale=[1, 1, 1]),
+    "frame_mesh_transform": unreal.Transform(unreal.Vector(0, 0, 0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0), unreal.Vector(1, 1, 1)),
     "use_manual_points": True,
     "manual_muzzle_location": unreal.Vector(19.2, 0.0, 8.3),
     "manual_mag_well_location": unreal.Vector(-1.0, 0.0, 0.0),
@@ -61,3 +61,7 @@ set_cdo(bp, {
 stand = eal.load_asset("/Game/Weapons/BP_GunStand")
 set_cdo(stand, {"second_gun_class": eal.load_blueprint_class("/Game/Weapons/BP_Handgun_XR")})
 log("[PN] setup_dual_pistols done")
+
+# 書いた向きを読み戻して確かめる(Yaw が -90 で、Roll と Pitch は 0 のはず)
+_r = unreal.get_default_object(eal.load_blueprint_class("/Game/Weapons/BP_Handgun_XR")).get_editor_property("frame_mesh_transform").rotation.rotator()
+log(f"[PN] BP_Handgun_XR frame rotation: roll={_r.roll:.1f} pitch={_r.pitch:.1f} yaw={_r.yaw:.1f}")

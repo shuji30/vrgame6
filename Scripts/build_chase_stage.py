@@ -252,8 +252,8 @@ set_cdo(bp_gm, {
     "default_pawn_class": eal.load_blueprint_class("/Game/Core/BP_VRShooterPawn"),
     # スコア板は道路の上、少し高めに(荷台の開口部から見える高さ)
     # 道路の真ん中をふさいで追跡車を隠さないよう、高めに上げる(設計書 23章)
-    "score_board_offset": unreal.Transform(location=[2500, 0, 800], rotation=[0, 0, 0], scale=[1, 1, 1]),
-    "retry_target_offset": unreal.Transform(location=[500, 0, 120], rotation=[0, 0, 180], scale=[1, 1, 1]),
+    "score_board_offset": unreal.Transform(unreal.Vector(2500, 0, 800), unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0), unreal.Vector(1, 1, 1)),
+    "retry_target_offset": unreal.Transform(unreal.Vector(500, 0, 120), unreal.Rotator(roll=0.0, pitch=0.0, yaw=180.0), unreal.Vector(1, 1, 1)),
 })
 
 # ---------- マップ ----------
