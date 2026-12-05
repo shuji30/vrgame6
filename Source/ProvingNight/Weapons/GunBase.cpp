@@ -153,7 +153,9 @@ void AGunBase::ApplyMeshAssets()
 	{
 		if (const UStaticMeshSocket* Socket = FrameMeshAsset->FindSocket(SocketName))
 		{
-			Target->SetRelativeLocationAndRotation(Socket->RelativeLocation + Offset, Socket->RelativeRotation);
+			// 位置だけ使う。Blender の FBX 書き出しは空オブジェクトに軸変換の回転(90°)を付けるため、
+			// その回転をそのまま使うとマガジンが横向きに刺さる。ソケットはどれも銃と同じ向き(X が銃口)で作る
+			Target->SetRelativeLocationAndRotation(Socket->RelativeLocation + Offset, FRotator::ZeroRotator);
 		}
 		else
 		{

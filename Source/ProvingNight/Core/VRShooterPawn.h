@@ -46,6 +46,9 @@ public:
 
 	/** 手に持っている銃を放す */
 	void ReleaseGun();
+	/** 空のマガジンを落とし、満タンのマガジンを入れる */
+	void ReloadHeldGun();
+	bool IsHeldGunTiltedSideways() const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Player")
 	FOnPlayerDefeated OnPlayerDefeated;
@@ -104,6 +107,10 @@ protected:
 	/** 手から銃を掴める距離(cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Player|Grab", meta = (ClampMin = "1"))
 	float GrabRadius = 20.f;
+
+	/** かんたんリロード(設計書 3章): 弾切れの銃をこの角度(度)以上横に倒してグリップを押すと装填する */
+	UPROPERTY(EditDefaultsOnly, Category = "VR|Input", meta = (ClampMin = "10", ClampMax = "90"))
+	float TiltReloadAngleDegrees = 60.f;
 
 	/** 反対の手を銃に添えたとみなす距離(cm) */
 	UPROPERTY(EditDefaultsOnly, Category = "Player|Grab", meta = (ClampMin = "1"))

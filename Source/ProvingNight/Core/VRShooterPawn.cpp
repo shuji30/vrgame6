@@ -352,6 +352,12 @@ void AVRShooterPawn::HandleGrip(bool bLeftHand)
 	}
 	if (HeldGun)
 	{
+		// 弾切れで銃を横に倒しているときはリロード。それ以外は放す
+		if (HeldGun->GetAmmo() <= 0 && IsHeldGunTiltedSideways())
+		{
+			ReloadHeldGun();
+			return;
+		}
 		ReleaseGun();
 		return;
 	}
@@ -492,6 +498,18 @@ void AVRShooterPawn::CheckMagazineInsert()
 void AVRShooterPawn::OnDesktopReload(const FInputActionValue&)
 {
 	// 画面で試すとき用: 排出して新しいマガジンを入れる
+	ReloadHeldGun();
+}
+
+bool AVRShooterPawn::IsHeldGunTiltedSideways() const
+{
+	// 銃の上方向とワールドの上方向のなす角で判定する(左右どちらに倒してもよい)
+	const float CosAngle = FVector::DotProduct(HeldGun->GetActorUpVector(), FVector::UpVector);
+	return CosAngle <= FMath::Cos(FMath::DegreesToRadians(TiltReloadAngleDegrees));
+}
+
+void AVRShooterPawn::ReloadHeldGun()
+{
 	if (!HeldGun)
 	{
 		return;
