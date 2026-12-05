@@ -95,10 +95,10 @@ protected:
 
 	/** 加速と減速の強さ(cm/秒²) */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "10"))
-	float Acceleration = 400.f;
+	float Acceleration = 600.f;
 
 	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "10"))
-	float Deceleration = 800.f;
+	float Deceleration = 900.f;
 
 	/** ブレーキのために先を見る距離(cm) */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Speed", meta = (ClampMin = "1000"))
@@ -156,7 +156,7 @@ protected:
 
 	/** 直線が続く区画の数(最小・最大) */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Turns")
-	FIntPoint StraightRun = FIntPoint(2, 5);
+	FIntPoint StraightRun = FIntPoint(6, 12);
 
 	/** ゆるいカーブで曲がる角度(度、4区画で) */
 	UPROPERTY(EditAnywhere, Category = "Scenery|Turns", meta = (ClampMin = "0", ClampMax = "90"))
