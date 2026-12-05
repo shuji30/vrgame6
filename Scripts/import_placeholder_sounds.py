@@ -1,0 +1,74 @@
+# PROVING NIGHT: 合成した仮の効果音と BGM(SourceArt/Audio/Export)を取り込み、銃・敵・ゲームモードに割り当てる。
+# build_prototype_content.py のあとに実行する。何度実行しても同じ結果になる。
+# 実行: UnrealEditor.exe ProvingNight.uproject -ExecutePythonScript="D:/Projects/ProvingNight/Scripts/import_placeholder_sounds.py"
+import unreal
+
+eal = unreal.EditorAssetLibrary
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+log = unreal.log
+
+SRC = "D:/Projects/ProvingNight/SourceArt/Audio/Export"
+DST = "/Game/Audio"
+NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop"]
+
+sounds = {}
+for name in NAMES:
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", f"{SRC}/{name}.wav")
+    task.set_editor_property("destination_path", DST)
+    task.set_editor_property("destination_name", name)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", False)
+    asset_tools.import_asset_tasks([task])
+    wave = eal.load_asset(f"{DST}/{name}")
+    if not isinstance(wave, unreal.SoundWave):
+        unreal.log_error(f"[PN] import failed: {name} -> {wave}")
+        continue
+    wave.set_editor_property("looping", name.startswith("BGM_"))
+    eal.save_loaded_asset(wave)
+    sounds[name] = wave
+    log(f"[PN] sound {name}: {wave.get_editor_property('duration'):.2f}s")
+
+
+def bp_class(path):
+    return eal.load_blueprint_class(path)
+
+
+def set_cdo(path, props):
+    bp = eal.load_asset(path)
+    cdo = unreal.get_default_object(bp_class(path))
+    for key, value in props.items():
+        cdo.set_editor_property(key, value)
+    unreal.BlueprintEditorLibrary.compile_blueprint(bp)
+    eal.save_loaded_asset(bp)
+
+
+# 銃
+da = eal.load_asset("/Game/Data/DA_Handgun")
+da.set_editor_property("fire_sound", sounds["SW_Gun_Fire"])
+da.set_editor_property("dry_fire_sound", sounds["SW_Gun_DryFire"])
+da.set_editor_property("dry_fire_volume", 1.0)
+da.set_editor_property("dry_fire_pitch", 1.0)
+eal.save_loaded_asset(da)
+
+# 敵(音ごとに専用の素材にしたので、音の高さの補正は 1 に戻す)
+enemy_props = {
+    "hit_sound": sounds["SW_Hit"],
+    "weakpoint_hit_sound": sounds["SW_HitWeakpoint"],
+    "defeat_sound": sounds["SW_EnemyDefeat"],
+    "warning_sound": sounds["SW_Warning"],
+    "hit_sound_pitch": 1.0,
+    "weakpoint_hit_sound_pitch": 1.0,
+    "defeat_sound_pitch": 1.0,
+    "warning_sound_pitch": 1.0,
+    "hit_sound_volume": 0.7,
+    "defeat_sound_volume": 0.8,
+    "warning_sound_volume": 0.6,
+}
+for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy"]:
+    set_cdo(path, enemy_props)
+
+# BGM
+set_cdo("/Game/Core/BP_ShooterGameMode", {"music": sounds["BGM_Stage1_Loop"], "music_volume": 0.6})
+log("[PN] import_placeholder_sounds done")

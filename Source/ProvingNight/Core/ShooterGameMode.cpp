@@ -14,6 +14,9 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "TimerManager.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 #define LOCTEXT_NAMESPACE "ShooterGameMode"
 
@@ -31,7 +34,18 @@ void AShooterGameMode::StartPlay()
 {
 	Super::StartPlay();
 	SetupActors();
+	StartMusic();
 	ShowTitle();
+}
+
+void AShooterGameMode::StartMusic()
+{
+	if (!Music || MusicComponent)
+	{
+		return;
+	}
+	// BGM は頭の位置に付けない 2D の音。ループは音アセット側で設定する
+	MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, MusicVolume, 1.f, 0.f, nullptr, false, false);
 }
 
 namespace

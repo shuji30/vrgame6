@@ -11,6 +11,8 @@ class AGunStand;
 class AGunBase;
 class ARetryTarget;
 class AVRShooterPawn;
+class USoundBase;
+class UAudioComponent;
 
 UENUM(BlueprintType)
 enum class EShooterPhase : uint8
@@ -83,8 +85,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
 	FTransform RetryTargetOffset = FTransform(FRotator(0.f, 180.f, 0.f), FVector(500.f, 0.f, 150.f));
 
+	/** BGM(ループする音)。ゲーム開始から流し続ける。未設定なら流さない */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
+	TObjectPtr<USoundBase> Music;
+
+	/** BGM の音量(設計書 15章の初期値 60) */
+	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound", meta = (ClampMin = "0", ClampMax = "1"))
+	float MusicVolume = 0.6f;
+
 private:
 	void SetupActors();
+	void StartMusic();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MusicComponent;
+
 	AVRShooterPawn* GetPlayerPawn() const;
 
 	UFUNCTION()

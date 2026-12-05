@@ -131,9 +131,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
 	float HitSoundVolume = 0.4f;
 
-	/** 撃破音(仮素材) */
+	/** 弱点に当たったときの音。未設定なら命中音 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
+	TObjectPtr<USoundBase> WeakpointHitSound;
+
+	/** 撃破音。未設定なら命中音 */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
+	TObjectPtr<USoundBase> DefeatSound;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
 	float DefeatSoundPitch = 0.6f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Enemy|Feedback")
+	float DefeatSoundVolume = 0.6f;
 
 	/** ロックオンサイトの大きさ(cm、半径)。開始と終了 */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemy|LockOn")

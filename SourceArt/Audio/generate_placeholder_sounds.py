@@ -1,0 +1,182 @@
+# PROVING NIGHT: 仮の効果音と BGM をプログラムで合成して WAV に書き出す(設計書 5章。ベータで本番の素材に差し替える)
+# 外部の素材を使わないので、ライセンスの心配がない。実行: python generate_placeholder_sounds.py
+# 何度実行しても同じ結果になる(乱数の種を固定)
+import os
+import wave
+import numpy as np
+
+SR = 44100
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Export")
+rng = np.random.default_rng(6)
+
+
+def t_axis(sec):
+    return np.arange(int(SR * sec)) / SR
+
+
+def env_exp(sec, decay):
+    return np.exp(-t_axis(sec) / decay)
+
+
+def noise(sec):
+    return rng.uniform(-1, 1, int(SR * sec))
+
+
+def lowpass(x, cutoff):
+    # 1次のローパス(簡易)
+    a = np.exp(-2 * np.pi * cutoff / SR)
+    y = np.empty_like(x)
+    acc = 0.0
+    for i, v in enumerate(x):
+        acc = (1 - a) * v + a * acc
+        y[i] = acc
+    return y
+
+
+def highpass(x, cutoff):
+    return x - lowpass(x, cutoff)
+
+
+def sweep(sec, f0, f1, shape="sine"):
+    t = t_axis(sec)
+    f = f0 * (f1 / f0) ** (t / sec)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    return np.sin(ph) if shape == "sine" else 2 * ((ph / (2 * np.pi)) % 1) - 1
+
+
+def fit(x, n):
+    return np.pad(x, (0, max(0, n - len(x))))[:n]
+
+
+def save(name, x, peak_db=-1.0):
+    x = x / (np.max(np.abs(x)) + 1e-9) * 10 ** (peak_db / 20)
+    # 末尾のプチッという音を防ぐ短いフェードアウト(ループ用の BGM は呼び出し側で扱う)
+    os.makedirs(OUT, exist_ok=True)
+    data = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(data.tobytes())
+    print("wrote", name, f"{len(x) / SR:.2f}s")
+
+
+def fade_out(x, sec=0.01):
+    n = int(SR * sec)
+    x = x.copy()
+    x[-n:] *= np.linspace(1, 0, n)
+    return x
+
+
+# ---------- 銃声: 鋭い破裂 + 低い衝撃 + 近未来らしい短い電子音 ----------
+L = 0.45
+crack = highpass(noise(L), 1500) * env_exp(L, 0.012)
+body = lowpass(noise(L), 2500) * env_exp(L, 0.06) * 0.8
+thump = sweep(L, 140, 45) * env_exp(L, 0.09) * 1.2
+zap = sweep(L, 2400, 300) * env_exp(L, 0.035) * 0.25
+gun = crack + body + thump + zap
+gun[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))
+save("SW_Gun_Fire", fade_out(gun))
+
+# ---------- 空撃ち: 乾いたカチッ ----------
+L = 0.09
+click = highpass(noise(L), 3000) * env_exp(L, 0.004)
+ring = np.sin(2 * np.pi * 2100 * t_axis(L)) * env_exp(L, 0.015) * 0.3
+save("SW_Gun_DryFire", fade_out(click + ring), peak_db=-6)
+
+# ---------- 命中: 金属の板に当たったキン ----------
+L = 0.3
+t = t_axis(L)
+ping = sum(np.sin(2 * np.pi * f * t) * a for f, a in [(1250, 1.0), (1910, 0.6), (2730, 0.4), (3980, 0.2)])
+hit = ping * env_exp(L, 0.06) + highpass(noise(L), 2000) * env_exp(L, 0.004) * 0.8
+save("SW_Hit", fade_out(hit), peak_db=-3)
+
+# ---------- 弱点に命中: 高く明るい2連の音 ----------
+L = 0.35
+t = t_axis(L)
+tone = np.sin(2 * np.pi * 1760 * t) + 0.5 * np.sin(2 * np.pi * 2640 * t)
+weak = tone * env_exp(L, 0.05)
+second = np.concatenate([np.zeros(int(SR * 0.07)), (np.sin(2 * np.pi * 2349 * t) + 0.5 * np.sin(2 * np.pi * 3520 * t)) * env_exp(L, 0.07)])
+weak = fit(weak, len(second)) + second * 0.8
+save("SW_HitWeakpoint", fade_out(weak), peak_db=-3)
+
+# ---------- 撃破: 小さな爆発 ----------
+L = 0.9
+boom = lowpass(noise(L), 900) * env_exp(L, 0.18)
+low = sweep(L, 90, 35) * env_exp(L, 0.25) * 0.9
+sizzle = highpass(noise(L), 4000) * env_exp(L, 0.08) * 0.3
+save("SW_EnemyDefeat", fade_out(boom + low + sizzle, 0.05), peak_db=-2)
+
+# ---------- 警告: 2音のビープ ----------
+L = 0.12
+t = t_axis(L)
+beep = lambda f: np.sign(np.sin(2 * np.pi * f * t)) * 0.5 * np.minimum(1, (L - t) / 0.01) * np.minimum(1, t / 0.005)
+warn = np.concatenate([beep(988), np.zeros(int(SR * 0.04)), beep(1319)])
+save("SW_Warning", lowpass(warn, 5000), peak_db=-6)
+
+# ---------- BGM: 120BPM、8小節(16秒)でループするシンセの曲 ----------
+BPM = 120
+BEAT = 60 / BPM
+BARS = 8
+N = int(SR * BEAT * 4 * BARS)
+mix = np.zeros(N)
+
+
+def place(sig, start_sec):
+    i = int(start_sec * SR)
+    end = min(N, i + len(sig))
+    mix[i:end] += sig[: end - i]
+    # ループの継ぎ目をまたぐ分は頭に回す
+    if i + len(sig) > N:
+        rest = sig[end - i:]
+        mix[: len(rest)] += rest
+
+
+def note(f, sec, shape="saw", decay=None, cutoff=None):
+    t = t_axis(sec)
+    ph = f * t
+    if shape == "saw":
+        s = 2 * (ph % 1) - 1
+    elif shape == "square":
+        s = np.sign(np.sin(2 * np.pi * ph))
+    else:
+        s = np.sin(2 * np.pi * ph)
+    e = np.exp(-t / decay) if decay else np.ones_like(t)
+    e *= np.minimum(1, t / 0.003) * np.minimum(1, (sec - t) / 0.01)
+    s = s * e
+    return lowpass(s, cutoff) if cutoff else s
+
+
+def hz(midi):
+    return 440 * 2 ** ((midi - 69) / 12)
+
+
+# コード進行: Am - F - C - G(各2小節ずつではなく各1小節を2周)
+roots = [57, 53, 48, 55] * 2          # ベースの根音(MIDI)
+chords = {57: [57, 60, 64], 53: [53, 57, 60], 48: [48, 52, 55], 55: [55, 59, 62]}
+
+kick = sweep(0.25, 150, 40) * env_exp(0.25, 0.06)
+snare = (highpass(noise(0.2), 1500) * 0.7 + np.sin(2 * np.pi * 190 * t_axis(0.2)) * 0.5) * env_exp(0.2, 0.05)
+hat = highpass(noise(0.05), 7000) * env_exp(0.05, 0.01)
+
+for bar, root in enumerate(roots):
+    b0 = bar * 4 * BEAT
+    for beat in range(4):
+        place(kick * 0.9, b0 + beat * BEAT)
+        if beat in (1, 3):
+            place(snare * 0.45, b0 + beat * BEAT)
+    for eighth in range(8):
+        place(hat * (0.25 if eighth % 2 else 0.15), b0 + eighth * BEAT / 2)
+        # ベース: 8分音符で根音とオクターブ上を行き来
+        f = hz(root - 24 + (12 if eighth % 2 else 0))
+        place(note(f, BEAT / 2 * 0.95, "saw", decay=0.12, cutoff=600) * 0.55, b0 + eighth * BEAT / 2)
+    # アルペジオ: 16分音符でコードの音を上下に
+    tones = chords[root]
+    pattern = [0, 1, 2, 1, 0, 1, 2, 1] * 2
+    for s16, idx in enumerate(pattern):
+        place(note(hz(tones[idx] + 12), BEAT / 4 * 0.9, "square", decay=0.07, cutoff=3500) * 0.12, b0 + s16 * BEAT / 4)
+    # パッド: 1小節伸ばす和音
+    pad = sum(note(hz(m), 4 * BEAT, "saw", cutoff=1200) for m in tones) / 3
+    place(pad * 0.12, b0)
+
+save("BGM_Stage1_Loop", mix, peak_db=-3)

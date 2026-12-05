@@ -27,12 +27,27 @@ AMagazine::AMagazine()
 	Mesh->SetRelativeScale3D(FVector(0.05f, 0.03f, 0.12f));
 }
 
+void AMagazine::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	if (MeshAsset)
+	{
+		Mesh->SetStaticMesh(MeshAsset);
+		Mesh->EmptyOverrideMaterials();
+		Mesh->SetRelativeScale3D(FVector::OneVector);
+	}
+}
+
 void AMagazine::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UMaterialInstanceDynamic* Mid = Mesh->CreateAndSetMaterialInstanceDynamic(0))
+	// 仮モデルのときだけ色を塗る。Blender のモデルはモデルの材質を使う
+	if (!MeshAsset)
 	{
-		Mid->SetVectorParameterValue(TEXT("Color"), Color);
+		if (UMaterialInstanceDynamic* Mid = Mesh->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			Mid->SetVectorParameterValue(TEXT("Color"), Color);
+		}
 	}
 }
 

@@ -5,6 +5,7 @@
 #include "Magazine.generated.h"
 
 class UStaticMeshComponent;
+class UStaticMesh;
 
 /** マガジンの状態 */
 UENUM(BlueprintType)
@@ -54,10 +55,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Magazine", meta = (ClampMin = "0.1"))
 	float DroppedLifeTime = 5.f;
 
+	/** Blender で作ったモデル。原点は差し込み口(銃の MagazineWell ソケットに合わせる)。未設定なら箱の仮モデル */
+	UPROPERTY(EditDefaultsOnly, Category = "Magazine")
+	TObjectPtr<UStaticMesh> MeshAsset;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Magazine")
 	FLinearColor Color = FLinearColor(0.05f, 0.05f, 0.06f);
 
 	virtual void BeginPlay() override;
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 private:
 	int32 Ammo = 0;

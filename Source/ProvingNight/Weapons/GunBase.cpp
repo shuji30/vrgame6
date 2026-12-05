@@ -1,5 +1,6 @@
 #include "Weapons/GunBase.h"
 #include "Weapons/Magazine.h"
+#include "Weapons/Casing.h"
 #include "Data/GunDataAsset.h"
 #include "Core/Damageable.h"
 #include "Core/ShooterGameState.h"
@@ -9,6 +10,7 @@
 #include "Components/TextRenderComponent.h"
 #include "UI/TextStyle.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -61,6 +63,9 @@ AGunBase::AGunBase()
 	FrontSightMesh = MakePart(this, TEXT("FrontSightMesh"), RecoilPivot, Cube, Mat, FVector(0.4f, 0.4f, 0.8f), FVector(16.f, 0.f, 5.4f));
 	RearSightMesh = MakePart(this, TEXT("RearSightMesh"), RecoilPivot, Cube, Mat, FVector(0.4f, 1.6f, 0.8f), FVector(-2.f, 0.f, 5.4f));
 
+	TriggerMesh = MakePart(this, TEXT("TriggerMesh"), RecoilPivot, nullptr, nullptr, FVector(100.f), FVector::ZeroVector);
+	TriggerMesh->SetVisibility(false);
+
 	Muzzle = CreateDefaultSubobject<USceneComponent>(TEXT("Muzzle"));
 	Muzzle->SetupAttachment(RecoilPivot);
 	Muzzle->SetRelativeLocation(FVector(17.5f, 0.f, 3.f));
@@ -68,6 +73,10 @@ AGunBase::AGunBase()
 	MagWell = CreateDefaultSubobject<USceneComponent>(TEXT("MagWell"));
 	MagWell->SetupAttachment(RecoilPivot);
 	MagWell->SetRelativeLocationAndRotation(FVector(-1.5f, 0.f, -5.f), FRotator(-15.f, 0.f, 0.f));
+
+	EjectPort = CreateDefaultSubobject<USceneComponent>(TEXT("EjectPort"));
+	EjectPort->SetupAttachment(RecoilPivot);
+	EjectPort->SetRelativeLocation(FVector(8.f, 1.6f, 4.f));
 
 	SupportGrip = CreateDefaultSubobject<USceneComponent>(TEXT("SupportGrip"));
 	SupportGrip->SetupAttachment(RecoilPivot);
@@ -85,6 +94,19 @@ AGunBase::AGunBase()
 	MuzzleFlashLight->SetCastShadows(false);
 	MuzzleFlashLight->SetVisibility(false);
 
+	// 弾の軌跡と着弾の光。撃つたびにワールド座標で置き直すので、銃の動きには付いていかない
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	TracerMesh = MakePart(this, TEXT("TracerMesh"), RecoilPivot, CylinderFinder.Object, Mat, FVector(100.f), FVector::ZeroVector);
+	TracerMesh->SetUsingAbsoluteLocation(true);
+	TracerMesh->SetUsingAbsoluteRotation(true);
+	TracerMesh->SetUsingAbsoluteScale(true);
+	TracerMesh->SetVisibility(false);
+	ImpactMesh = MakePart(this, TEXT("ImpactMesh"), RecoilPivot, Sphere, Mat, FVector(100.f), FVector::ZeroVector);
+	ImpactMesh->SetUsingAbsoluteLocation(true);
+	ImpactMesh->SetUsingAbsoluteRotation(true);
+	ImpactMesh->SetUsingAbsoluteScale(true);
+	ImpactMesh->SetVisibility(false);
+
 	// 残弾表示: 銃の後ろ上に、撃つ人の目の方を向けて置く
 	AmmoText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("AmmoText"));
 	AmmoText->SetupAttachment(RecoilPivot);
@@ -97,6 +119,56 @@ AGunBase::AGunBase()
 	TextStyle::ApplyUnlit(AmmoText);
 
 	MagazineClass = AMagazine::StaticClass();
+	CasingClass = ACasing::StaticClass();
+}
+
+void AGunBase::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyMeshAssets();
+}
+
+void AGunBase::ApplyMeshAssets()
+{
+	if (!UsesMeshAssets())
+	{
+		return;
+	}
+	// モデルの部品は原点が銃の原点なので、位置・回転・大きさはそのまま
+	auto SetPart = [](UStaticMeshComponent* Part, UStaticMesh* Mesh)
+	{
+		Part->SetStaticMesh(Mesh);
+		Part->EmptyOverrideMaterials();
+		Part->SetRelativeTransform(FTransform::Identity);
+		Part->SetVisibility(Mesh != nullptr);
+	};
+	SetPart(GripMesh, FrameMeshAsset);
+	SetPart(SlideMesh, SlideMeshAsset);
+	SetPart(TriggerMesh, TriggerMeshAsset);
+	FrontSightMesh->SetVisibility(false);
+	RearSightMesh->SetVisibility(false);
+
+	// 銃口などの位置はモデルのソケットから取る
+	auto FromSocket = [this](USceneComponent* Target, FName SocketName, const FVector& Offset)
+	{
+		if (const UStaticMeshSocket* Socket = FrameMeshAsset->FindSocket(SocketName))
+		{
+			Target->SetRelativeLocationAndRotation(Socket->RelativeLocation + Offset, Socket->RelativeRotation);
+		}
+		else
+		{
+			UE_LOG(LogProvingNight, Warning, TEXT("%s: ソケット %s がモデルにない"), *GetName(), *SocketName.ToString());
+		}
+	};
+	FromSocket(Muzzle, TEXT("Muzzle"), FVector::ZeroVector);
+	FromSocket(MagWell, TEXT("MagazineWell"), FVector::ZeroVector);
+	FromSocket(SupportGrip, TEXT("ForeGrip"), FVector::ZeroVector);
+	FromSocket(EjectPort, TEXT("EjectPort"), FVector::ZeroVector);
+	if (const UStaticMeshSocket* Socket = FrameMeshAsset->FindSocket(TEXT("AmmoDisplay")))
+	{
+		// 向きは撃つ人の目に向けたまま、位置だけソケットに合わせる
+		AmmoText->SetRelativeLocation(Socket->RelativeLocation + AmmoTextSocketOffset);
+	}
 }
 
 void AGunBase::BeginPlay()
@@ -104,6 +176,23 @@ void AGunBase::BeginPlay()
 	Super::BeginPlay();
 
 	HomeTransform = GetActorTransform();
+	ApplyMeshAssets();
+	SlideRestLocation = SlideMesh->GetRelativeLocation();
+
+	// 薬莢を先に作っておき、撃つたびに古いものから使い回す
+	if (CasingClass)
+	{
+		FActorSpawnParameters CasingParams;
+		CasingParams.Owner = this;
+		CasingParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		for (int32 i = 0; i < CasingPoolSize; ++i)
+		{
+			if (ACasing* Casing = GetWorld()->SpawnActor<ACasing>(CasingClass, GetActorTransform(), CasingParams))
+			{
+				CasingPool.Add(Casing);
+			}
+		}
+	}
 
 	auto Paint = [](UStaticMeshComponent* Part, const FLinearColor& Color)
 	{
@@ -112,11 +201,21 @@ void AGunBase::BeginPlay()
 			Mid->SetVectorParameterValue(TEXT("Color"), Color);
 		}
 	};
-	Paint(SlideMesh, BodyColor);
-	Paint(GripMesh, BodyColor);
-	Paint(FrontSightMesh, AccentColor);
-	Paint(RearSightMesh, AccentColor);
+	if (!UsesMeshAssets())
+	{
+		Paint(SlideMesh, BodyColor);
+		Paint(GripMesh, BodyColor);
+		Paint(FrontSightMesh, AccentColor);
+		Paint(RearSightMesh, AccentColor);
+	}
 	Paint(MuzzleFlashMesh, FLinearColor(1.f, 0.55f, 0.15f));
+	if (TracerMaterial)
+	{
+		TracerMesh->SetMaterial(0, TracerMaterial);
+		ImpactMesh->SetMaterial(0, TracerMaterial);
+	}
+	Paint(TracerMesh, TracerColor);
+	Paint(ImpactMesh, TracerColor);
 
 	// 最初の1本を挿しておく
 	if (MagazineClass)
@@ -221,6 +320,7 @@ void AGunBase::Fire()
 	const FVector Direction = Muzzle->GetForwardVector();
 
 	bool bAnyHit = false;
+	bTracerShownThisShot = false;
 	for (int32 i = 0; i < Data->PelletsPerShot; ++i)
 	{
 		TraceShot(Start, Direction, Data->SpreadDegrees * Multiplier, Data->Damage, bAnyHit);
@@ -242,6 +342,7 @@ void AGunBase::Fire()
 	World->GetTimerManager().SetTimer(FlashTimer, this, &AGunBase::HideMuzzleFlash, Data->MuzzleFlashDuration, false);
 
 	StartRecoil();
+	EjectCasing();
 	PlayHaptic(Data->FireHapticAmplitude, Data->FireHapticDuration);
 	UpdateAmmoText();
 }
@@ -266,6 +367,13 @@ void AGunBase::TraceShot(const FVector& Start, const FVector& Direction, float S
 
 	FHitResult Hit;
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+
+	// 軌跡は1発目の弾だけ出す(散弾でも線は1本)
+	if (!bTracerShownThisShot)
+	{
+		bTracerShownThisShot = true;
+		ShowTracer(Start, bHit ? FVector(Hit.ImpactPoint) : Start + ShotDir * FMath::Min(TracerMissLength, GetData()->Range), bHit);
+	}
 
 	if (bDrawDebugTrace)
 	{
@@ -375,10 +483,68 @@ void AGunBase::UpdateRecoil()
 	const float Alpha = FMath::Clamp(static_cast<float>((GetWorld()->GetTimeSeconds() - RecoilStartTime) / GetData()->RecoilRecoverTime), 0.f, 1.f);
 	const float Pitch = FMath::InterpEaseOut(CurrentRecoilPitch, 0.f, Alpha, 2.f);
 	RecoilPivot->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
-	if (Alpha >= 1.f)
+
+	// スライド: すばやく後ろへ下がり、少し遅れて元の位置へ戻る
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - RecoilStartTime);
+	const float SlideAmount = Elapsed < SlideBackTime
+		? Elapsed / SlideBackTime
+		: 1.f - FMath::Clamp((Elapsed - SlideBackTime) / SlideReturnTime, 0.f, 1.f);
+	SlideMesh->SetRelativeLocation(SlideRestLocation - FVector(SlideTravel * SlideAmount, 0.f, 0.f));
+	const bool bSlideDone = Elapsed >= SlideBackTime + SlideReturnTime;
+
+	if (Alpha >= 1.f && bSlideDone)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(RecoilTimer);
 	}
+}
+
+void AGunBase::ShowTracer(const FVector& Start, const FVector& End, bool bHit)
+{
+	const FVector Delta = End - Start;
+	const float Length = Delta.Size();
+	if (Length > KINDA_SMALL_NUMBER)
+	{
+		// BasicShapes の Cylinder は高さ 100cm で Z 向き。中点に置いて Z を射線に合わせる
+		TracerMesh->SetWorldLocationAndRotation(Start + Delta * 0.5f, FRotationMatrix::MakeFromZ(Delta / Length).Rotator());
+		TracerMesh->SetWorldScale3D(FVector(TracerWidth / 100.f, TracerWidth / 100.f, Length / 100.f));
+		TracerMesh->SetVisibility(true);
+		GetWorldTimerManager().SetTimer(TracerTimer, this, &AGunBase::HideTracer, TracerDuration, false);
+	}
+	if (bHit)
+	{
+		ImpactMesh->SetWorldLocation(End);
+		ImpactMesh->SetWorldScale3D(FVector(ImpactSize / 100.f));
+		ImpactMesh->SetVisibility(true);
+		GetWorldTimerManager().SetTimer(ImpactTimer, this, &AGunBase::HideImpact, ImpactDuration, false);
+	}
+}
+
+void AGunBase::EjectCasing()
+{
+	if (CasingPool.Num() == 0)
+	{
+		return;
+	}
+	ACasing* Casing = CasingPool[NextCasing];
+	NextCasing = (NextCasing + 1) % CasingPool.Num();
+	if (!Casing)
+	{
+		return;
+	}
+	const FTransform Port = EjectPort->GetComponentTransform();
+	const FVector Velocity = Port.TransformVectorNoScale(CasingEjectVelocity) + FMath::VRand() * CasingEjectRandom;
+	const FVector Spin(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f));
+	Casing->Launch(Port, Velocity, Spin * CasingSpinDegrees);
+}
+
+void AGunBase::HideTracer()
+{
+	TracerMesh->SetVisibility(false);
+}
+
+void AGunBase::HideImpact()
+{
+	ImpactMesh->SetVisibility(false);
 }
 
 void AGunBase::HideMuzzleFlash()

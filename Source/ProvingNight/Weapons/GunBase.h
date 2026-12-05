@@ -6,9 +6,12 @@
 
 class UGunDataAsset;
 class AMagazine;
+class ACasing;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UTextRenderComponent;
+class UStaticMesh;
+class UMaterialInterface;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGunGrabbed, AGunBase*, Gun);
 
@@ -65,6 +68,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	/** 手に持つ位置。モーションコントローラーの原点がここに来る */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
@@ -87,6 +91,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<UStaticMeshComponent> RearSightMesh;
 
+	/** 引き金(モデルを設定したときだけ表示する) */
+	UPROPERTY(VisibleAnywhere, Category = "Gun")
+	TObjectPtr<UStaticMeshComponent> TriggerMesh;
+
 	/** 銃口。X 方向に撃つ(仮モデルのソケット `Muzzle` に当たる) */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<USceneComponent> Muzzle;
@@ -94,6 +102,10 @@ protected:
 	/** マガジンの差し込み口 */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<USceneComponent> MagWell;
+
+	/** 薬莢が飛び出す位置(モデルのソケット EjectPort)。Y が右 */
+	UPROPERTY(VisibleAnywhere, Category = "Gun")
+	TObjectPtr<USceneComponent> EjectPort;
 
 	/** 両手持ちで反対の手を添える位置 */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
@@ -104,6 +116,14 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<UPointLightComponent> MuzzleFlashLight;
+
+	/** 弾の軌跡(銃口から着弾点まで一瞬だけ出る光の線。ワールド座標に置く) */
+	UPROPERTY(VisibleAnywhere, Category = "Gun")
+	TObjectPtr<UStaticMeshComponent> TracerMesh;
+
+	/** 着弾点の光 */
+	UPROPERTY(VisibleAnywhere, Category = "Gun")
+	TObjectPtr<UStaticMeshComponent> ImpactMesh;
 
 	/** 銃の側面の残弾表示(設計書 5章) */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
@@ -130,6 +150,32 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")
 	float MuzzleFlashIntensity = 3000.f;
 
+	/** 軌跡と着弾の材質。発光する材質(Color パラメータ付き)を Blueprint で設定する。未設定なら基本の材質 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")
+	TObjectPtr<UMaterialInterface> TracerMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback")
+	FLinearColor TracerColor = FLinearColor(1.f, 0.75f, 0.3f);
+
+	/** 軌跡を出しておく時間(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback", meta = (ClampMin = "0.01"))
+	float TracerDuration = 0.06f;
+
+	/** 軌跡の太さ(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback", meta = (ClampMin = "0.05"))
+	float TracerWidth = 0.6f;
+
+	/** 当たらなかったときの軌跡の長さ(cm)。射程いっぱいだと遠すぎて見えないので短くする */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback", meta = (ClampMin = "10"))
+	float TracerMissLength = 3000.f;
+
+	/** 着弾点の光の直径(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback", meta = (ClampMin = "0.1"))
+	float ImpactSize = 4.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Feedback", meta = (ClampMin = "0.01"))
+	float ImpactDuration = 0.12f;
+
 	/** 射線のデバッグ表示(タスク6の確認用) */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Debug")
 	bool bDrawDebugTrace = false;
@@ -137,11 +183,60 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Debug")
 	float DebugTraceDuration = 0.1f;
 
+	/**
+	 * Blender で作ったモデル(設計書 10章)。Frame を設定すると箱の仮モデルの代わりに使い、
+	 * Frame のソケット(SOCKET_Muzzle / MagazineWell / ForeGrip / AmmoDisplay)から銃口などの位置を取る。原点は握る位置、X が銃口
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	TObjectPtr<UStaticMesh> FrameMeshAsset;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	TObjectPtr<UStaticMesh> SlideMeshAsset;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	TObjectPtr<UStaticMesh> TriggerMeshAsset;
+
+	/** 残弾表示を AmmoDisplay ソケットからずらす量(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
+	FVector AmmoTextSocketOffset = FVector(-1.f, 0.f, 0.f);
+
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
 	FLinearColor BodyColor = FLinearColor(0.08f, 0.08f, 0.1f);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Look")
 	FLinearColor AccentColor = FLinearColor(0.f, 0.8f, 1.f);
+
+	/** 薬莢。未設定なら飛ばさない */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing")
+	TSubclassOf<ACasing> CasingClass;
+
+	/** 使い回す薬莢の数 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing", meta = (ClampMin = "1"))
+	int32 CasingPoolSize = 12;
+
+	/** 飛び出す速さ(cm/秒)。銃の座標で、X が前、Y が右、Z が上 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing")
+	FVector CasingEjectVelocity = FVector(-40.f, 220.f, 160.f);
+
+	/** 速さのばらつき(cm/秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing", meta = (ClampMin = "0"))
+	float CasingEjectRandom = 40.f;
+
+	/** 回転の速さ(度/秒)の最大 */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing", meta = (ClampMin = "0"))
+	float CasingSpinDegrees = 1440.f;
+
+	/** 撃ったときにスライドが後ろへ下がる距離(cm)。下がってすぐ元の位置に戻る */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Recoil", meta = (ClampMin = "0"))
+	float SlideTravel = 2.5f;
+
+	/** スライドが下がり切るまでの時間(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Recoil", meta = (ClampMin = "0.005"))
+	float SlideBackTime = 0.025f;
+
+	/** スライドが元の位置に戻るまでの時間(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Recoil", meta = (ClampMin = "0.005"))
+	float SlideReturnTime = 0.06f;
 
 	/** 反動の戻りを計算する間隔(秒) */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Recoil", meta = (ClampMin = "0.005"))
@@ -149,12 +244,18 @@ protected:
 
 private:
 	const UGunDataAsset* GetData() const;
+	bool UsesMeshAssets() const { return FrameMeshAsset != nullptr; }
+	void ApplyMeshAssets();
 	void UpdateAmmoText();
 	void PlayHaptic(float Amplitude, float Duration);
 	void StopHaptic();
 	void StartRecoil();
 	void UpdateRecoil();
 	void HideMuzzleFlash();
+	void ShowTracer(const FVector& Start, const FVector& End, bool bHit);
+	void HideTracer();
+	void HideImpact();
+	void EjectCasing();
 	void TraceShot(const FVector& Start, const FVector& Direction, float SpreadDegrees, float Damage, bool& bOutAnyHit);
 
 	UPROPERTY()
@@ -169,7 +270,15 @@ private:
 	double LastFireTime = -1000.0;
 	double RecoilStartTime = 0.0;
 	float CurrentRecoilPitch = 0.f;
+	FVector SlideRestLocation = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ACasing>> CasingPool;
+	int32 NextCasing = 0;
 	FTimerHandle RecoilTimer;
 	FTimerHandle FlashTimer;
+	FTimerHandle TracerTimer;
+	FTimerHandle ImpactTimer;
+	bool bTracerShownThisShot = false;
 	FTimerHandle HapticTimer;
 };

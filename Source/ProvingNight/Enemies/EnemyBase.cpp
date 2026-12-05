@@ -114,17 +114,17 @@ bool AEnemyBase::ReceiveShot_Implementation(const FShotHitInfo& Hit)
 	const bool bWeak = IsWeakpointHit(Hit);
 	Health -= Hit.Damage * (bWeak ? Stats.WeakpointDamageMultiplier : 1.f);
 
-	if (HitSound)
+	if (USoundBase* Sound = (bWeak && WeakpointHitSound) ? WeakpointHitSound.Get() : HitSound.Get())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, HitSound, Hit.HitLocation, HitSoundVolume, bWeak ? WeakpointHitSoundPitch : HitSoundPitch);
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.HitLocation, HitSoundVolume, bWeak ? WeakpointHitSoundPitch : HitSoundPitch);
 	}
 
 	if (Health <= 0.f)
 	{
 		const int32 Score = FMath::RoundToInt(Stats.BaseScore * (bWeak ? Stats.BullseyeScoreMultiplier : 1.f));
-		if (HitSound)
+		if (USoundBase* Sound = DefeatSound ? DefeatSound.Get() : HitSound.Get())
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, HitSound, GetActorLocation(), HitSoundVolume, DefeatSoundPitch);
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), DefeatSoundVolume, DefeatSoundPitch);
 		}
 		OnDefeated.Broadcast(this, Score, bWeak);
 		DeactivateEnemy();

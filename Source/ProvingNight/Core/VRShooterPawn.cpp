@@ -222,6 +222,20 @@ void AVRShooterPawn::AutoTestStep()
 	}
 	HeldGun->SetActorRotation((Aim - HeldGun->GetActorLocation()).Rotation());
 	HeldGun->Fire();
+
+	// -PNAutoTestShot: 撃った直後の画面を撮る(弾の軌跡と銃の見た目の確認)
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestShot")))
+	{
+		static int32 Shots = 0;
+		++Shots;
+		if (Shots == 4 || Shots == 9)
+		{
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				PC->ConsoleCommand(TEXT("HighResShot 1"));
+			}
+		}
+	}
 }
 #endif
 
