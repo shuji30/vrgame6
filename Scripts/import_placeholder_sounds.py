@@ -10,7 +10,8 @@ log = unreal.log
 SRC = "D:/Projects/ProvingNight/SourceArt/Audio/Export"
 DST = "/Game/Audio"
 NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Gun_Reload", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop",
-         "SW_Road_Loop", "BGM_Chase_Loop", "SW_Missile_Launch", "BGM_Boss_Loop"]
+         "SW_Road_Loop", "BGM_Chase_Loop", "SW_Missile_Launch", "BGM_Boss_Loop",
+         "SW_SMG_Fire", "SW_Shotgun_Fire", "SW_Penalty", "SW_SpecialAppear"]
 
 sounds = {}
 for name in NAMES:
@@ -71,7 +72,8 @@ enemy_props = {
     "defeat_sound_volume": 1.0,
     "warning_sound_volume": 0.6,
 }
-for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy", "/Game/Enemies/BP_BossDrone"]:
+for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy", "/Game/Enemies/BP_BossDrone",
+             "/Game/Enemies/BP_BlueTarget", "/Game/Enemies/BP_WeaponCrate", "/Game/Enemies/BP_Turret"]:
     set_cdo(path, enemy_props)
 
 # 破壊演出の破片の色と大きさ(標的は赤、ドローンは暗い金属色で少し大きく)
@@ -82,6 +84,10 @@ set_cdo("/Game/Enemies/BP_DroneEnemy", {"explosion_color": unreal.LinearColor(0.
 for path, pod_z in [("/Game/Weapons/BP_Handgun", 10.5), ("/Game/Weapons/BP_Handgun_XR", 14.5)]:
     if eal.does_asset_exist(path):
         set_cdo(path, {"missile_launch_sound": sounds["SW_Missile_Launch"], "missile_pod_location": unreal.Vector(-1.0, 0.0, pod_z)})
+
+# 青い標的を撃ったらブザー(誤射)。特殊武器が台に出たら合図の音
+set_cdo("/Game/Enemies/BP_BlueTarget", {"defeat_sound": sounds["SW_Penalty"], "defeat_sound_volume": 1.0})
+set_cdo("/Game/Weapons/BP_GunStand", {"special_appear_sound": sounds["SW_SpecialAppear"]})
 
 # BGM
 set_cdo("/Game/Core/BP_ShooterGameMode", {"music": sounds["BGM_Stage1_Loop"], "boss_music": sounds["BGM_Boss_Loop"], "music_volume": 0.6})

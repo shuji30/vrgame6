@@ -53,6 +53,9 @@ public:
 	/** 1丁だけリロードする */
 	void ReloadGun(AGunBase* Gun);
 
+	/** 持っている特殊武器をすべて失い、持ち替える前の拳銃に戻す(被弾したとき、設計書 4章) */
+	void LoseSpecialWeapons();
+
 	bool IsGunTiltedSideways(const AGunBase* Gun) const;
 
 	UPROPERTY(BlueprintAssignable, Category = "Player")
@@ -331,6 +334,26 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AGunBase> MagazineTargetGun;
+
+	/** 特殊武器と持ち替えて台に戻した拳銃(特殊武器を失ったら手に戻す) */
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> LeftSwappedGun;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AGunBase> RightSwappedGun;
+
+	TObjectPtr<AGunBase>& SwappedGunIn(bool bLeftHand) { return bLeftHand ? LeftSwappedGun : RightSwappedGun; }
+
+	/** 銃を手に持たせる(撃ち切りの通知もつなぐ) */
+	void GrabInto(bool bLeftHand, AGunBase* Gun);
+
+	/** その手の近くにある、持たれていない特殊武器 */
+	AGunBase* FindSpecialWeaponNear(USceneComponent* Hand) const;
+
+	void LoseSpecialWeapon(bool bLeftHand);
+
+	UFUNCTION()
+	void HandleGunDepleted(AGunBase* Gun);
 
 	TObjectPtr<AGunBase>& GunIn(bool bLeftHand) { return bLeftHand ? LeftGun : RightGun; }
 	AGunBase* GunIn(bool bLeftHand) const { return bLeftHand ? LeftGun.Get() : RightGun.Get(); }

@@ -18,6 +18,7 @@ class UStaticMesh;
 class UMaterialInterface;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGunGrabbed, AGunBase*, Gun);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGunDepleted, AGunBase*, Gun);
 
 /**
  * 銃の基底クラス(設計書 7章)。射撃・反動・残弾表示・マガジンの出し入れを持つ。
@@ -41,6 +42,17 @@ public:
 
 	/** トリガー(設計書 7章の 1〜6 番) */
 	void Fire();
+
+	/** 引き金を引く・離す。連射の銃は引いている間撃ち続ける */
+	void StartTrigger();
+	void StopTrigger();
+
+	/** 武器箱から出る特殊武器(設計書 4章)。予備マガジンがなく、撃ち切るか被弾すると失う */
+	bool IsSpecialWeapon() const { return bSpecialWeapon; }
+
+	/** 特殊武器を撃ち切った通知(持ち主が手から外して拳銃に戻す) */
+	UPROPERTY(BlueprintAssignable, Category = "Gun")
+	FOnGunDepleted OnDepleted;
 
 	/** 銃の上の発射器からミサイルを撃つ(設計書 3章)。再装填中なら何もせず false */
 	bool FireMissiles();
@@ -78,6 +90,19 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Destroyed() override;
+
+	/** 特殊武器か(予備マガジンなし、撃ち切るか被弾で失う) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun")
+	bool bSpecialWeapon = false;
+
+	/** 銃の上にミサイルの発射器を載せるか(特殊武器は載せない) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	bool bHasMissiles = true;
+
+	/** 撃ち切ってから手から消えるまで(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun", meta = (ClampMin = "0"))
+	float DepleteDelay = 0.3f;
 
 	/** 手に持つ位置。モーションコントローラーの原点がここに来る */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
@@ -386,6 +411,8 @@ private:
 	/** 散らばる向き(銃の向きからの回転)。押した時に決め、1発ずつ撃つ */
 	TArray<FRotator> PendingMissileOffsets;
 	bool bMissileReady = true;
+	FTimerHandle AutoFireTimer;
+	FTimerHandle DepleteTimer;
 	FTimerHandle MissileLaunchTimer;
 	FTimerHandle MissileReloadTimer;
 	void TraceShot(const FVector& Start, const FVector& Direction, float SpreadDegrees, float Damage, bool& bOutAnyHit);

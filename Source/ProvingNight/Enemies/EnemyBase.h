@@ -45,6 +45,9 @@ public:
 
 	bool IsActive() const { return bActive; }
 
+	/** 撃ってはいけない標的か(青い標的)。ミサイルの爆風は巻き込まない */
+	virtual bool IsFriendly() const { return false; }
+
 	virtual bool ReceiveShot_Implementation(const FShotHitInfo& Hit) override;
 
 	/** 撃破の通知。GameState がスコアを、スポナーが残数を更新する */

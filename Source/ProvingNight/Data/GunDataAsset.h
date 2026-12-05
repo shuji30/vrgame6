@@ -27,6 +27,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun", meta = (ClampMin = "0"))
 	float FireInterval = 0.15f;
 
+	/** 引き金を引いている間、発射間隔ごとに撃ち続ける(サブマシンガン) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun")
+	bool bAutomatic = false;
+
 	/** 片手持ちの拡散角(度、半角) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun", meta = (ClampMin = "0"))
 	float SpreadDegrees = 0.2f;

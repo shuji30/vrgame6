@@ -258,7 +258,17 @@ void AGunBase::BeginPlay()
 	}
 	bMissileReady = true;
 	UpdateMissileLamp();
-	if (MissileClass)
+	if (!bHasMissiles)
+	{
+		// ミサイルを載せない銃(特殊武器): 発射器ごと隠す
+		bMissileReady = false;
+		MissilePod->SetVisibility(false);
+		MissileLamp->SetVisibility(false);
+		for (UStaticMeshComponent* Part : RackMissileBodies) { Part->SetVisibility(false); }
+		for (UStaticMeshComponent* Part : RackMissileNoses) { Part->SetVisibility(false); }
+		for (UStaticMeshComponent* Part : RackMissileFins) { Part->SetVisibility(false); }
+	}
+	if (MissileClass && bHasMissiles)
 	{
 		FActorSpawnParameters MissileParams;
 		MissileParams.Owner = this;
@@ -367,8 +377,49 @@ void AGunBase::Grab(USceneComponent* Hand, EControllerHand InHand, bool bUseHand
 	OnGrabbed.Broadcast(this);
 }
 
+void AGunBase::StartTrigger()
+{
+	Fire();
+	const UGunDataAsset* Data = GetData();
+	if (Data && Data->bAutomatic && Data->FireInterval > 0.f)
+	{
+		// 連射: 引いている間、発射間隔ごとに撃つ(発射間隔の判定は Fire の中で経過時間で行う)
+		GetWorldTimerManager().SetTimer(AutoFireTimer, this, &AGunBase::Fire, Data->FireInterval, true);
+	}
+}
+
+void AGunBase::StopTrigger()
+{
+	GetWorldTimerManager().ClearTimer(AutoFireTimer);
+}
+
+void AGunBase::Destroyed()
+{
+	// 特殊武器は失うと消すので、挿したマガジンや薬莢、ミサイルも一緒に消す
+	if (CurrentMagazine)
+	{
+		CurrentMagazine->Destroy();
+	}
+	for (ACasing* Casing : CasingPool)
+	{
+		if (Casing)
+		{
+			Casing->Destroy();
+		}
+	}
+	for (AMissile* Missile : MissilePool)
+	{
+		if (Missile)
+		{
+			Missile->Destroy();
+		}
+	}
+	Super::Destroyed();
+}
+
 void AGunBase::Release()
 {
+	StopTrigger();
 	StopHaptic();
 	HeldBy = nullptr;
 	bTwoHanded = false;
@@ -388,8 +439,8 @@ void AGunBase::Fire()
 	UWorld* World = GetWorld();
 	const double Now = World->GetTimeSeconds();
 
-	// 発射間隔は経過時間で判定する
-	if (Now - LastFireTime < Data->FireInterval)
+	// 発射間隔は経過時間で判定する(連射のタイマーの誤差で落ちないよう、5% の余裕を持たせる)
+	if (Now - LastFireTime < Data->FireInterval * 0.95f)
 	{
 		return;
 	}
@@ -397,9 +448,14 @@ void AGunBase::Fire()
 
 	AShooterGameState* GameState = World->GetGameState<AShooterGameState>();
 
-	// 弾切れ: 空撃ち音と弱い振動
+	// 弾切れ: 空撃ち音と弱い振動。特殊武器は空撃ちせず、手から消える(撃ち切ったときに予約済み)
 	if (!CurrentMagazine || !CurrentMagazine->HasAmmo())
 	{
+		if (bSpecialWeapon)
+		{
+			StopTrigger();
+			return;
+		}
 		if (Data->DryFireSound)
 		{
 			UGameplayStatics::PlaySoundAtLocation(this, Data->DryFireSound, Muzzle->GetComponentLocation(), Data->DryFireVolume, Data->DryFirePitch);
@@ -440,6 +496,16 @@ void AGunBase::Fire()
 	EjectCasing();
 	PlayHaptic(Data->FireHapticAmplitude, Data->FireHapticDuration);
 	UpdateAmmoText();
+
+	// 特殊武器を撃ち切った: 少し待って(最後の1発の演出を見せて)から持ち主に知らせる
+	if (bSpecialWeapon && GetAmmo() <= 0)
+	{
+		StopTrigger();
+		GetWorldTimerManager().SetTimer(DepleteTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			OnDepleted.Broadcast(this);
+		}), FMath::Max(0.01f, DepleteDelay), false);
+	}
 }
 
 void AGunBase::TraceShot(const FVector& Start, const FVector& Direction, float SpreadDegrees, float Damage, bool& bOutAnyHit)
@@ -677,7 +743,7 @@ void AGunBase::HideMuzzleFlash()
 
 bool AGunBase::FireMissiles()
 {
-	if (!bMissileReady || MissilePool.Num() == 0)
+	if (!bHasMissiles || !bMissileReady || MissilePool.Num() == 0)
 	{
 		return false;
 	}

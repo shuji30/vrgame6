@@ -84,7 +84,21 @@ if eal.does_asset_exist("/Game/Weapons/Materials/M_Tracer"):
 set_cdo(bp_boss, boss_props)
 boss_cls = bp_class(bp_boss)
 
-# ---------- ステージ1(11章。タレット・青い標的・武器箱・ボスはアルファで足す) ----------
+# アルファの敵(4章): 青い標的、武器箱、タレット。値は C++ の初期値
+bp_blue = ensure_blueprint("BP_BlueTarget", "/Game/Enemies", unreal.BlueTargetEnemy)
+bp_crate = ensure_blueprint("BP_WeaponCrate", "/Game/Enemies", unreal.WeaponCrateEnemy)
+bp_turret = ensure_blueprint("BP_Turret", "/Game/Enemies", unreal.TurretEnemy)
+set_cdo(bp_blue, {})
+set_cdo(bp_crate, {})
+turret_props = {}
+if eal.does_asset_exist("/Game/Weapons/Materials/M_Tracer"):
+    turret_props["glow_material"] = eal.load_asset("/Game/Weapons/Materials/M_Tracer")
+set_cdo(bp_turret, turret_props)
+blue_cls = bp_class(bp_blue)
+crate_cls = bp_class(bp_crate)
+turret_cls = bp_class(bp_turret)
+
+# ---------- ステージ1(11章): 3シーンとボス戦 ----------
 def entry(cls, angle, dist, height, delay, hold=0.0):
     e = unreal.EnemySpawnEntry()
     e.set_editor_property("enemy_class", cls)
@@ -103,30 +117,40 @@ def scene(name, max_concurrent, entries):
     s.set_editor_property("entries", entries)
     return s
 
-T, D = target_cls, drone_cls
+T, D, B, C, U = target_cls, drone_cls, blue_cls, crate_cls, turret_cls
 
 
-def build_entries(seed, targets, drones, delay_range):
-    """標的とドローンを混ぜて並べる。乱数の種を固定して、何度作っても同じ配置にする(設計書 11章の範囲内)"""
+def build_entries(seed, delay_range, targets, drones, blues=0, crates=0, turrets=0):
+    """敵を混ぜて並べる。乱数の種を固定して、何度作っても同じ配置にする(設計書 11章の範囲内)"""
     import random
     rnd = random.Random(seed)
-    kinds = [T] * targets + [D] * drones
+    kinds = [T] * targets + [D] * drones + [B] * blues + [U] * turrets
     rnd.shuffle(kinds)
+    # 武器箱は序盤の終わり(3分の1あたり)に出し、特殊武器を使う時間を残す
+    for k in range(crates):
+        kinds.insert(len(kinds) // 3 + k * 4, C)
     out = []
     for i, cls in enumerate(kinds):
         angle = rnd.uniform(-75, 75)
         delay = 0.3 if i == 0 else rnd.uniform(*delay_range)
-        if cls == T:
-            out.append(entry(T, angle, rnd.uniform(700, 1500), rnd.uniform(120, 320), delay))
-        else:
+        if cls in (T, B):
+            out.append(entry(cls, angle, rnd.uniform(700, 1500), rnd.uniform(120, 320), delay))
+        elif cls == D:
             out.append(entry(D, angle, 2000, rnd.uniform(180, 400), delay, hold=rnd.uniform(600, 1000)))
+        elif cls == U:
+            # タレットは床に据える(12〜18m、正面寄り)
+            out.append(entry(U, rnd.uniform(-50, 50), rnd.uniform(1200, 1800), 0, delay))
+        else:
+            # 武器箱は手前の見やすい高さに浮かべる
+            out.append(entry(C, rnd.uniform(-40, 40), rnd.uniform(600, 900), rnd.uniform(130, 220), delay))
     return out
 
 
 # 2026-12-06: 「攻撃が薄い」「うじゃうじゃ出てきて緊張感がほしい」との指摘で、数と同時出現の上限を増やし、間隔を詰めた
-scene1 = scene("SCENE 1", 5, build_entries(1, 12, 3, (0.3, 0.7)))
-scene2 = scene("SCENE 2", 7, build_entries(2, 10, 8, (0.25, 0.6)))
-scene3 = scene("SCENE 3", 9, build_entries(3, 8, 12, (0.2, 0.5)))
+# アルファ(11章の表): シーン2から青い標的と武器箱、シーン3からタレット
+scene1 = scene("SCENE 1", 5, build_entries(1, (0.3, 0.7), 12, 3))
+scene2 = scene("SCENE 2", 7, build_entries(2, (0.25, 0.6), 10, 8, blues=2, crates=1))
+scene3 = scene("SCENE 3", 9, build_entries(3, (0.2, 0.5), 8, 12, blues=1, crates=1, turrets=2))
 da_stage = ensure_data_asset("DA_Stage1", "/Game/Data", unreal.StageDataAsset)
 da_stage.set_editor_property("stage_name", "STAGE 1")
 # ボス戦(15章): 24m 奥から降りてきて 15m 先の高さ3.5m で止まる。護衛のドローンはボスが段階2と3で呼ぶ

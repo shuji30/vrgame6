@@ -357,3 +357,40 @@ for bar, root in enumerate(roots):
             place(snare * (0.2 + 0.05 * k), b0 + 2 * BEAT + k * BEAT / 4)
 
 save("BGM_Boss_Loop", mix, peak_db=-3)
+
+
+# ---------- 特殊武器と青い標的の音(設計書 4章)。乱数は専用のもの ----------
+sp_rng = np.random.default_rng(404)
+def sp_noise(sec): return sp_rng.uniform(-1, 1, int(SR * sec))
+
+# サブマシンガン: 拳銃より軽く短い「パパパ」の1発分
+L = 0.16
+t = t_axis(L)
+crack = highpass(sp_noise(L), 1200) * np.exp(-t / 0.018)
+body = lowpass(sp_noise(L), 900) * np.exp(-t / 0.04) * 0.8 + np.sin(2 * np.pi * 120 * t) * np.exp(-t / 0.03) * 0.6
+save("SW_SMG_Fire", fade_out(np.tanh((crack + body) * 1.6), 0.02), peak_db=-2)
+
+# ショットガン: 低く太い「ドンッ」と、後ろに散る「シャッ」
+L = 0.7
+t = t_axis(L)
+boom = lowpass(sp_noise(L), 500) * np.exp(-t / 0.12) * 1.2 + sweep(L, 90, 40) * np.exp(-t / 0.15) * 1.0
+blast = highpass(sp_noise(L), 1500) * np.exp(-t / 0.05) * 0.9
+tail = lowpass(highpass(sp_noise(L), 300), 3000) * np.exp(-t / 0.25) * 0.25
+save("SW_Shotgun_Fire", fade_out(np.tanh((boom + blast + tail) * 1.5), 0.1), peak_db=-1)
+
+# 誤射のブザー: 低い音2つを重ねて「ブブーッ」(短く2回)
+L = 0.55
+t = t_axis(L)
+buzz = (np.sign(np.sin(2 * np.pi * 110 * t)) + np.sign(np.sin(2 * np.pi * 116 * t))) * 0.5
+gate = ((t < 0.2) | ((t > 0.27) & (t < 0.5))).astype(float)
+save("SW_Penalty", fade_out(lowpass(buzz * gate, 1800) * 0.9, 0.03), peak_db=-3)
+
+# 特殊武器が台に出た音: 上がっていく明るい3音(ピロリン)
+L = 0.5
+mix_sp = np.zeros(int(SR * L))
+for k, m in enumerate([76, 81, 88]):
+    tt = t_axis(0.22)
+    tone = (np.sin(2 * np.pi * hz(m) * tt) + 0.3 * np.sin(2 * np.pi * hz(m) * 2 * tt)) * np.exp(-tt / 0.08)
+    i0 = int(SR * 0.08 * k)
+    mix_sp[i0:i0 + len(tone)] += tone[: len(mix_sp) - i0]
+save("SW_SpecialAppear", fade_out(mix_sp, 0.05), peak_db=-4)

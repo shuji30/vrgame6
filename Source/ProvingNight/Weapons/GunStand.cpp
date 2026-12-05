@@ -3,6 +3,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -32,7 +34,32 @@ AGunStand::AGunStand()
 	SecondGunPoint->SetupAttachment(GetRootComponent());
 	SecondGunPoint->SetRelativeLocationAndRotation(FVector(0.f, -16.f, 103.f), FRotator(0.f, 0.f, 90.f));
 
+	// 特殊武器は拳銃の 18cm 上に浮かせて置く(長い銃なので、台からはみ出してもよい)
+	SpecialGunPoint = CreateDefaultSubobject<USceneComponent>(TEXT("SpecialGunPoint"));
+	SpecialGunPoint->SetupAttachment(GetRootComponent());
+	SpecialGunPoint->SetRelativeLocationAndRotation(FVector(0.f, -2.f, 121.f), FRotator::ZeroRotator);
+
 	GunClass = AGunBase::StaticClass();
+}
+
+AGunBase* AGunStand::SpawnSpecialWeapon(TSubclassOf<AGunBase> Class)
+{
+	ClearSpecialWeapon();
+	SpecialGun = SpawnGun(Class, SpecialGunPoint);
+	if (SpecialGun && SpecialAppearSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, SpecialAppearSound, SpecialGunPoint->GetComponentLocation());
+	}
+	return SpecialGun;
+}
+
+void AGunStand::ClearSpecialWeapon()
+{
+	if (SpecialGun && !SpecialGun->IsHeld())
+	{
+		SpecialGun->Destroy();
+	}
+	SpecialGun = nullptr;
 }
 
 void AGunStand::BeginPlay()

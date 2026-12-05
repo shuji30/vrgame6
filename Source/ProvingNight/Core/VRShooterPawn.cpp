@@ -201,6 +201,21 @@ void AVRShooterPawn::AutoTestStep()
 			}
 		}
 	}
+	// 台に特殊武器が出ていたら、利き手の拳銃と持ち替える(武器箱の確認用)
+	if (AGunBase* Held = GunIn(bLeftHanded); Held && !Held->IsSpecialWeapon())
+	{
+		for (TActorIterator<AGunBase> It(GetWorld()); It; ++It)
+		{
+			if (It->IsSpecialWeapon() && !It->IsHeld())
+			{
+				Held->Release();
+				SwappedGunIn(bLeftHanded) = Held;
+				GrabInto(bLeftHanded, *It);
+				UE_LOG(LogProvingNight, Log, TEXT("AutoTest: swap to %s"), *It->GetClass()->GetName());
+				return;
+			}
+		}
+	}
 	// 撃つ銃: 2丁あれば交互に
 	static bool bUseOffHand = false;
 	bUseOffHand = !bUseOffHand && GunIn(!bLeftHanded) != nullptr;
@@ -227,7 +242,7 @@ void AVRShooterPawn::AutoTestStep()
 	float BestDist = TNumericLimits<float>::Max();
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
-		if (It->IsActive())
+		if (It->IsActive() && !It->IsFriendly())
 		{
 			const float Dist = FVector::Dist(It->GetActorLocation(), GetActorLocation());
 			if (Dist < BestDist)
@@ -444,8 +459,25 @@ void AVRShooterPawn::HandleGrip(bool bLeftHand)
 	// グリップで、その手の近くの銃を掴む(二丁拳銃、設計書 3章)。一度持った銃は放さない
 	if (AGunBase* Held = GunIn(bLeftHand))
 	{
+		// 台の上の特殊武器の近くなら、持っている拳銃と持ち替える(拳銃は台に戻り、特殊武器を失うと手に戻る)
+		if (!Held->IsSpecialWeapon())
+		{
+			if (AGunBase* Special = FindSpecialWeaponNear(GetSideHand(bLeftHand)))
+			{
+				if (SupportedGun == Held)
+				{
+					Held->SetTwoHanded(false);
+					SupportedGun = nullptr;
+					bSupporting = false;
+				}
+				Held->Release();
+				SwappedGunIn(bLeftHand) = Held;
+				GrabInto(bLeftHand, Special);
+				return;
+			}
+		}
 		// 弾切れで銃を横に倒しているときだけリロード(かんたんリロード)
-		if (Held->GetAmmo() <= 0 && IsGunTiltedSideways(Held))
+		if (Held->GetAmmo() <= 0 && IsGunTiltedSideways(Held) && !Held->IsSpecialWeapon())
 		{
 			ReloadGun(Held);
 		}
@@ -459,10 +491,96 @@ void AVRShooterPawn::HandleGrip(bool bLeftHand)
 	USceneComponent* Hand = GetSideHand(bLeftHand);
 	if (AGunBase* Gun = FindGrabbableGun(Hand))
 	{
-		GunIn(bLeftHand) = Gun;
-		Gun->SetOwner(this);
-		Gun->Grab(Hand, GetSideControllerHand(bLeftHand), !bDesktopMode);
+		GrabInto(bLeftHand, Gun);
 	}
+}
+
+void AVRShooterPawn::GrabInto(bool bLeftHand, AGunBase* Gun)
+{
+	GunIn(bLeftHand) = Gun;
+	Gun->SetOwner(this);
+	Gun->Grab(GetSideHand(bLeftHand), GetSideControllerHand(bLeftHand), !bDesktopMode);
+	Gun->OnDepleted.AddUniqueDynamic(this, &AVRShooterPawn::HandleGunDepleted);
+}
+
+AGunBase* AVRShooterPawn::FindSpecialWeaponNear(USceneComponent* Hand) const
+{
+	const float Range = bDesktopMode ? DesktopGrabRange : GrabRadius;
+	AGunBase* Best = nullptr;
+	float BestDist = Range;
+	for (TActorIterator<AGunBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsHeld() || !It->IsSpecialWeapon())
+		{
+			continue;
+		}
+		const float Dist = FVector::Dist(It->GetActorLocation(), Hand->GetComponentLocation());
+		if (Dist <= BestDist)
+		{
+			Best = *It;
+			BestDist = Dist;
+		}
+	}
+	return Best;
+}
+
+void AVRShooterPawn::HandleGunDepleted(AGunBase* Gun)
+{
+	for (const bool bLeft : { true, false })
+	{
+		if (GunIn(bLeft) == Gun)
+		{
+			LoseSpecialWeapon(bLeft);
+		}
+	}
+}
+
+void AVRShooterPawn::LoseSpecialWeapons()
+{
+	for (const bool bLeft : { true, false })
+	{
+		if (GunIn(bLeft) && GunIn(bLeft)->IsSpecialWeapon())
+		{
+			LoseSpecialWeapon(bLeft);
+		}
+	}
+}
+
+void AVRShooterPawn::LoseSpecialWeapon(bool bLeftHand)
+{
+	AGunBase* Special = GunIn(bLeftHand);
+	if (!Special)
+	{
+		return;
+	}
+	if (SupportedGun == Special)
+	{
+		SupportedGun = nullptr;
+		bSupporting = false;
+	}
+	GunIn(bLeftHand) = nullptr;
+	Special->Release();
+	Special->Destroy();
+	// 持ち替える前の拳銃を手に戻す。なければ台の上の空いた拳銃
+	AGunBase* Back = SwappedGunIn(bLeftHand);
+	SwappedGunIn(bLeftHand) = nullptr;
+	if (!Back || Back->IsHeld())
+	{
+		Back = nullptr;
+		for (TActorIterator<AGunBase> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsHeld() && !It->IsSpecialWeapon())
+			{
+				Back = *It;
+				break;
+			}
+		}
+	}
+	if (Back)
+	{
+		GrabInto(bLeftHand, Back);
+	}
+	UE_LOG(LogProvingNight, Log, TEXT("Special weapon lost (%s hand)"), bLeftHand ? TEXT("left") : TEXT("right"));
 }
 
 void AVRShooterPawn::ReleaseGun()
@@ -502,10 +620,10 @@ AGunBase* AVRShooterPawn::FindGrabbableGun(USceneComponent* Hand) const
 
 void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
 {
-	// 銃を持っている手なら、その銃を撃つ
+	// 銃を持っている手なら、その銃を撃つ(連射の銃は引いている間撃ち続ける)
 	if (AGunBase* Gun = GunIn(bLeftHand))
 	{
-		Gun->Fire();
+		Gun->StartTrigger();
 		return;
 	}
 
@@ -523,7 +641,7 @@ void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
 		OtherGun->SetTwoHanded(true);
 		return;
 	}
-	if (!HeldMagazine && (bDesktopMode || IsHandAtHip(FreeHand)))
+	if (!HeldMagazine && !OtherGun->IsSpecialWeapon() && (bDesktopMode || IsHandAtHip(FreeHand)))
 	{
 		FActorSpawnParameters Params;
 		Params.Owner = this;
@@ -542,8 +660,9 @@ void AVRShooterPawn::HandleTriggerPressed(bool bLeftHand)
 void AVRShooterPawn::HandleTriggerReleased(bool bLeftHand)
 {
 	// 銃を持っている手は両手持ちも予備マガジンもしない
-	if (GunIn(bLeftHand))
+	if (AGunBase* Gun = GunIn(bLeftHand))
 	{
+		Gun->StopTrigger();
 		return;
 	}
 	if (bSupporting)
@@ -567,8 +686,8 @@ void AVRShooterPawn::HandleTriggerReleased(bool bLeftHand)
 
 void AVRShooterPawn::HandleTrackpad(bool bLeftHand)
 {
-	// その手の銃のマガジンを抜く
-	if (AGunBase* Gun = GunIn(bLeftHand))
+	// その手の銃のマガジンを抜く(特殊武器は予備マガジンがないので抜かない)
+	if (AGunBase* Gun = GunIn(bLeftHand); Gun && !Gun->IsSpecialWeapon())
 	{
 		Gun->EjectMagazine();
 	}
@@ -629,7 +748,7 @@ void AVRShooterPawn::ReloadHeldGun()
 
 void AVRShooterPawn::ReloadGun(AGunBase* Gun)
 {
-	if (!Gun)
+	if (!Gun || Gun->IsSpecialWeapon())
 	{
 		return;
 	}
@@ -745,6 +864,8 @@ void AVRShooterPawn::ApplyPlayerDamage(float Damage)
 #endif
 	Health = FMath::Max(0.f, Health - Damage);
 	UpdateHealthText();
+	// 被弾すると特殊武器を失って拳銃に戻る(設計書 4章)
+	LoseSpecialWeapons();
 
 	if (AShooterGameState* GS = GetWorld()->GetGameState<AShooterGameState>())
 	{

@@ -166,7 +166,7 @@ void AMissile::Explode(const FVector& Location)
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		AEnemyBase* Enemy = Cast<AEnemyBase>(Overlap.GetActor());
-		if (!Enemy || !Enemy->IsActive() || Damaged.Contains(Enemy))
+		if (!Enemy || !Enemy->IsActive() || Enemy->IsFriendly() || Damaged.Contains(Enemy))
 		{
 			continue;
 		}

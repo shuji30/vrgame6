@@ -149,6 +149,12 @@ void AShooterGameMode::HandleGunGrabbed(AGunBase* Gun)
 	}
 	SceneIndex = 0;
 #if !UE_BUILD_SHIPPING
+	// 確認用: -PNAutoTestScene=番号(1から)なら、そのシーンから始める
+	int32 StartScene = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PNAutoTestScene="), StartScene) && StageData->Scenes.IsValidIndex(StartScene - 1))
+	{
+		SceneIndex = StartScene - 1;
+	}
 	// 確認用: -PNAutoTestBoss なら最初のボス戦から始める
 	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestBoss")))
 	{
