@@ -109,7 +109,7 @@ protected:
 
 	/** チュートリアルの説明を出す位置(標的の上) */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Actors")
-	FTransform TutorialOffset = FTransform(FRotator::ZeroRotator, FVector(650.f, 0.f, 230.f));
+	FTransform TutorialOffset = FTransform(FRotator::ZeroRotator, FVector(600.f, 0.f, 205.f));
 
 	/** 効果音の音量を設定で変えるための音の分類とミックス(BGM はこの分類に入れない) */
 	UPROPERTY(EditDefaultsOnly, Category = "Game|Sound")
@@ -189,6 +189,10 @@ private:
 	/** 2回目以降に TUTORIAL の的から始めたチュートリアル(終わったらタイトルへ戻る) */
 	bool bTutorialFromMenu = false;
 	bool bSoundMixPushed = false;
+
+	/** 色合いを替える照明(レベルの点光源)と元の色。最初に替えるときに集める */
+	TArray<TPair<TWeakObjectPtr<class UPointLightComponent>, FLinearColor>> TintedLights;
+	bool bTintedLightsCollected = false;
 	FDelegateHandle SettingsHandle;
 
 	void StartCountdown();

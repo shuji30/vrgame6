@@ -13,6 +13,8 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
+#include "Engine/PointLight.h"
+#include "Components/PointLightComponent.h"
 #include "Weapons/GunStand.h"
 #include "Weapons/GunBase.h"
 #include "ProvingNight.h"
@@ -89,12 +91,38 @@ void AShooterGameMode::ApplySceneTint()
 		return;
 	}
 	// タイトルは元の色。シーンごとの色は暗転中(カウントダウンの頭)に替える
-	FLinearColor Tint = FLinearColor::White;
+	FLinearColor Tint(1.f, 1.f, 1.f, 0.f);
 	if (Phase != EShooterPhase::WaitingForStart && Phase != EShooterPhase::Tutorial && StageData && StageData->Scenes.IsValidIndex(SceneIndex))
 	{
 		Tint = StageData->Scenes[SceneIndex].GlowTint;
 	}
 	UKismetMaterialLibrary::SetVectorParameterValue(this, RangeParameters, TEXT("SceneTint"), Tint);
+
+	// 壁を照らすネオンの点光源も同じ色合いにする(発光の帯だけでは景色が変わったと分かりにくいため)
+	if (!bTintedLightsCollected)
+	{
+		bTintedLightsCollected = true;
+		for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
+		{
+			if (UPointLightComponent* Light = Cast<UPointLightComponent>(It->GetLightComponent()))
+			{
+				TintedLights.Emplace(Light, Light->GetLightColor());
+			}
+		}
+	}
+	for (const TPair<TWeakObjectPtr<UPointLightComponent>, FLinearColor>& Pair : TintedLights)
+	{
+		if (UPointLightComponent* Light = Pair.Key.Get())
+		{
+			// 明るさは変えず、色だけをシーンの色へ寄せる(一番強い成分を元の明るさにそろえる)
+			const float TintPeak = FMath::Max3(Tint.R, Tint.G, Tint.B);
+			const float OriginalPeak = FMath::Max3(Pair.Value.R, Pair.Value.G, Pair.Value.B);
+			FLinearColor Target = TintPeak > KINDA_SMALL_NUMBER ? FLinearColor(Tint.R, Tint.G, Tint.B) * (OriginalPeak / TintPeak) : Pair.Value;
+			FLinearColor Result = Pair.Value + (Target - Pair.Value) * FMath::Clamp(Tint.A, 0.f, 1.f);
+			Result.A = 1.f;
+			Light->SetLightColor(Result);
+		}
+	}
 }
 
 FName AShooterGameMode::GetStageId() const
@@ -313,7 +341,7 @@ void AShooterGameMode::HandleGunGrabbed(AGunBase* Gun)
 	}
 #if !UE_BUILD_SHIPPING
 	// 確認用の自動テストは、掴んだらすぐ始める(-PNAutoTestTutorial ならチュートリアル)
-	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTest")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTest")) && !FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestMenu")))
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTutorial")) && HasTutorial())
 		{

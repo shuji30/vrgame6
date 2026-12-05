@@ -31,6 +31,9 @@ public:
 
 	virtual bool ReceiveShot_Implementation(const FShotHitInfo& Hit) override;
 
+	/** ボタンの位置(確認用の自動テストが狙う)。番号は 行 × 2 + (右なら1) */
+	FVector GetButtonLocation(int32 Index) const;
+
 	/** 行の数(利き手、姿勢、リロード、効果音、BGM、振動) */
 	static constexpr int32 NumRows = 6;
 

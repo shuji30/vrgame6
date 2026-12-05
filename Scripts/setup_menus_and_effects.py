@@ -173,8 +173,8 @@ if eal.does_asset_exist("/Game/Core/BP_ChaseGameMode"):
 set_cdo("/Game/Core/BP_VRShooterPawn", {"damage_vignette_material": m_vignette})
 
 # ---------- ステージ1: 状況説明(14章)と、シーンごとの発光の色合い(2章) ----------
-# シーン1は通常の試験(シアンとマゼンタ)、シーン2は紫寄り、シーン3は警戒の琥珀、ボス戦は暴走の赤
-TINTS = [(1.0, 1.0, 1.0), (1.3, 0.55, 1.4), (1.6, 0.85, 0.2), (1.9, 0.2, 0.2)]
+# シーン1は通常の試験(シアンとマゼンタのまま)、シーン2は紫寄り、シーン3は警戒の琥珀、ボス戦は暴走の赤。4つ目は寄せる強さ
+TINTS = [(1.0, 1.0, 1.0, 0.0), (0.55, 0.15, 1.0, 0.5), (1.0, 0.45, 0.05, 0.6), (1.0, 0.03, 0.02, 0.8)]
 da = load("/Game/Data/DA_Stage1")
 if da:
     da.set_editor_property("briefing", "ORBITAL SECURITY  LIVE FIRE EVALUATION  -  DESTROY EVERY TEST UNIT")
@@ -183,7 +183,7 @@ if da:
         t = TINTS[min(i, len(TINTS) - 1)]
         if scene.get_editor_property("boss_scene"):
             t = TINTS[-1]
-        scene.set_editor_property("glow_tint", unreal.LinearColor(t[0], t[1], t[2], 1))
+        scene.set_editor_property("glow_tint", unreal.LinearColor(t[0], t[1], t[2], t[3]))
     da.set_editor_property("scenes", scenes)
     eal.save_loaded_asset(da)
 

@@ -24,6 +24,13 @@ void USettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		Data = Cast<UProvingNightSaveGame>(UGameplayStatics::CreateSaveGameObject(UProvingNightSaveGame::StaticClass()));
 	}
+#if !UE_BUILD_SHIPPING
+	// 自動テストはチュートリアルを終えた状態で始める(-PNAutoTestTutorial のときだけ未完了)
+	if (bReadOnly)
+	{
+		Data->bTutorialDone = !FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTutorial"));
+	}
+#endif
 	UE_LOG(LogProvingNight, Log, TEXT("Settings: loaded (tutorial %s, %d stages with scores)"),
 		Data->bTutorialDone ? TEXT("done") : TEXT("not done"), Data->HighScores.Num());
 }

@@ -7,6 +7,7 @@
 #include "Weapons/Magazine.h"
 #include "Enemies/EnemyBase.h"
 #include "UI/RetryTarget.h"
+#include "UI/MenuBoard.h"
 #include "UI/LevelTravelTarget.h"
 #include "Stage/ScrollingScenery.h"
 #include "Enemies/CarEnemy.h"
@@ -252,6 +253,40 @@ void AVRShooterPawn::AutoTestStep()
 		return;
 	}
 
+	// -PNAutoTestMenu: タイトルで設定の板のボタンを撃ってから(効果音を下げ、BGM を上げ、リロードを簡易に)、START を撃つ
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestMenu")))
+	{
+		static int32 MenuStep = 0;
+		const int32 Sequence[] = { 6, -1, 9, -1, 5, -1 };
+		AMenuBoard* Board = nullptr;
+		for (TActorIterator<AMenuBoard> It(GetWorld()); It; ++It)
+		{
+			Board = It->IsHidden() ? nullptr : *It;
+			break;
+		}
+		if (Board && MenuStep < UE_ARRAY_COUNT(Sequence))
+		{
+			const int32 Button = Sequence[MenuStep++];
+			if (Button < 0)
+			{
+				if (APlayerController* PC = Cast<APlayerController>(GetController()))
+				{
+					PC->ConsoleCommand(TEXT("HighResShot 1"));
+				}
+				return;
+			}
+			const FVector Aim = Board->GetButtonLocation(Button);
+			if (AController* C = GetController())
+			{
+				C->SetControlRotation((Aim - Camera->GetComponentLocation()).Rotation());
+			}
+			HeldGun->SetActorRotation((Aim - HeldGun->GetActorLocation()).Rotation());
+			HeldGun->Fire();
+			UE_LOG(LogProvingNight, Log, TEXT("AutoTest: menu button %d"), Button);
+			return;
+		}
+	}
+
 	// 狙う相手: 出ている敵の中で一番近いもの。なければ再挑戦の標的
 	AActor* Target = nullptr;
 	float BestDist = TNumericLimits<float>::Max();
@@ -299,6 +334,7 @@ void AVRShooterPawn::AutoTestStep()
 		{
 			bFriendlyOut |= It->IsActive() && It->IsFriendly();
 		}
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: no target (phase %d, friendly %d, ammo %d)"), GM ? static_cast<int32>(GM->GetPhase()) : -1, bFriendlyOut ? 1 : 0, HeldGun->GetAmmo());
 		if (GM && GM->GetPhase() == EShooterPhase::Tutorial && !bFriendlyOut)
 		{
 			if (HeldGun->GetAmmo() > 0)

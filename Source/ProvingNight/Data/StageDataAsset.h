@@ -59,9 +59,12 @@ struct FStageSceneDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
 	bool bBossScene = false;
 
-	/** 暗転のあいだに切り替える、射撃場の発光の色合い(発光色に掛ける。設計書 2章「周囲の景色が切り替わる」) */
+	/**
+	 * 暗転のあいだに切り替える、射撃場の発光と照明の色(設計書 2章「周囲の景色が切り替わる」)。
+	 * RGB が寄せる色、A が寄せる強さ(0 なら元の色のまま、1 ならこの色)
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scene")
-	FLinearColor GlowTint = FLinearColor::White;
+	FLinearColor GlowTint = FLinearColor(1.f, 1.f, 1.f, 0.f);
 };
 
 /** ステージ1つ分の定義(設計書 7章・11章) */

@@ -204,6 +204,11 @@ bool AMenuBoard::ReceiveShot_Implementation(const FShotHitInfo& Hit)
 	return false;
 }
 
+FVector AMenuBoard::GetButtonLocation(int32 Index) const
+{
+	return Buttons.IsValidIndex(Index) ? Buttons[Index]->GetComponentLocation() : GetActorLocation();
+}
+
 void AMenuBoard::ChangeRow(int32 Row, int32 Direction)
 {
 	USettingsSubsystem* Settings = USettingsSubsystem::Get(this);
