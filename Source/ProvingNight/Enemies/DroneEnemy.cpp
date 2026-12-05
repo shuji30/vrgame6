@@ -52,12 +52,26 @@ void ADroneEnemy::BeginPlay()
 void ADroneEnemy::ActivateEnemy(const FEnemyActivation& Activation)
 {
 	GetWorldTimerManager().ClearTimer(FirstAttackTimer);
+	GetWorldTimerManager().ClearTimer(BurstTimer);
+	BurstRemaining = 0;
 	bMoving = !Activation.SpawnLocation.Equals(Activation.HoldLocation, ArriveTolerance);
+
+	// 接近の道筋: 出現位置から停止位置まで、横と上にふくらむ弧を描く
+	ApproachStart = Activation.SpawnLocation;
+	const FVector Path = Activation.HoldLocation - Activation.SpawnLocation;
+	ApproachSide = FVector::CrossProduct(Path.GetSafeNormal(), FVector::UpVector).GetSafeNormal() * (FMath::RandBool() ? 1.f : -1.f);
+	ApproachDuration = FMath::Max(0.1f, static_cast<float>(Path.Size()) / FMath::Max(1.f, GetStats().MoveSpeed));
+	HoverPhase = FVector(FMath::FRandRange(0.f, 2.f * PI), FMath::FRandRange(0.f, 2.f * PI), FMath::FRandRange(0.f, 2.f * PI));
+	LastLocation = Activation.SpawnLocation;
+
 	Super::ActivateEnemy(Activation);
+	MoveStartTime = GetWorld()->GetTimeSeconds();
 	if (!bMoving)
 	{
 		GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ADroneEnemy::ScheduleNextAttack, FirstAttackDelay, false);
 	}
+	// 着いてからも漂い続けるので、動いている間はずっと更新する
+	SetActorTickEnabled(true);
 }
 
 bool ADroneEnemy::IsWeakpointHit(const FShotHitInfo& Hit) const
@@ -67,35 +81,87 @@ bool ADroneEnemy::IsWeakpointHit(const FShotHitInfo& Hit) const
 
 bool ADroneEnemy::UpdateMovement(float DeltaSeconds)
 {
-	if (!bMoving)
+	if (!IsActive() || DeltaSeconds <= 0.f)
 	{
 		return false;
 	}
-	const FVector Current = GetActorLocation();
-	const FVector Target = CurrentActivation.HoldLocation;
-	const FVector Next = FMath::VInterpConstantTo(Current, Target, DeltaSeconds, GetStats().MoveSpeed);
-	SetActorLocation(Next);
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - MoveStartTime);
+	const FVector Hold = CurrentActivation.HoldLocation;
+	const FVector Head = GetPlayerHeadLocation();
+	const FRotator Facing(0.f, (Head - Hold).Rotation().Yaw, 0.f);
 
-	const FVector ToPlayer = GetPlayerHeadLocation() - Next;
-	SetActorRotation(FRotator(0.f, ToPlayer.Rotation().Yaw, 0.f));
-
-	if (FVector::Dist(Next, Target) <= ArriveTolerance)
+	// 停止位置のまわりの漂い(プレイヤーへ向いた向きで、前後・左右・上下に別々の速さで揺れる)
+	auto HoverOffset = [&](float Time)
 	{
-		bMoving = false;
-		GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ADroneEnemy::ScheduleNextAttack, FirstAttackDelay, false);
-		return false;
+		const FVector Local(
+			HoverAmplitude.X * FMath::Sin(2.f * PI * HoverFrequency.X * Time + HoverPhase.X),
+			HoverAmplitude.Y * FMath::Sin(2.f * PI * HoverFrequency.Y * Time + HoverPhase.Y),
+			HoverAmplitude.Z * FMath::Sin(2.f * PI * HoverFrequency.Z * Time + HoverPhase.Z));
+		return Facing.RotateVector(Local);
+	};
+
+	FVector Next;
+	if (bMoving)
+	{
+		// 接近: なめらかに減速しながら弧を描く。終点で漂いの動きにつながるよう、漂いを少しずつ混ぜる
+		const float A = FMath::Clamp(Elapsed / ApproachDuration, 0.f, 1.f);
+		const float Ease = FMath::InterpEaseInOut(0.f, 1.f, A, 2.f);
+		const float Bulge = FMath::Sin(PI * Ease);
+		Next = FMath::Lerp(ApproachStart, Hold, Ease) + ApproachSide * ApproachSideCurve * Bulge + FVector(0.f, 0.f, ApproachRise * Bulge)
+			+ HoverOffset(Elapsed) * Ease;
+		if (A >= 1.f)
+		{
+			bMoving = false;
+			GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ADroneEnemy::ScheduleNextAttack, FirstAttackDelay, false);
+		}
 	}
+	else
+	{
+		Next = Hold + HoverOffset(Elapsed);
+	}
+	Next.Z = FMath::Max(Next.Z, MinHeight);
+
+	// 向きはプレイヤーへ。動く向きへ機体を傾ける(左右の動きで横に、前後の動きで前に)
+	const FVector Velocity = (Next - LastLocation) / DeltaSeconds;
+	LastLocation = Next;
+	const FRotator Look(0.f, (Head - Next).Rotation().Yaw, 0.f);
+	const FVector LocalVel = Look.UnrotateVector(Velocity);
+	const float Roll = FMath::Clamp(LocalVel.Y * 0.06f, -MaxBankDegrees, MaxBankDegrees);
+	const float Pitch = FMath::Clamp(-LocalVel.X * 0.06f, -MaxBankDegrees, MaxBankDegrees);
+	SetActorLocationAndRotation(Next, FRotator(Pitch, Look.Yaw, Roll));
 	return true;
 }
 
 void ADroneEnemy::PerformAttack()
 {
-	AEnemySpawner* Spawner = CurrentActivation.Spawner.Get();
-	if (!Spawner)
+	// 連射: 1発目はすぐ、残りは少し間をあけて撃つ
+	BurstRemaining = BurstCount;
+	FireOneShot();
+	if (BurstRemaining > 0)
 	{
+		GetWorldTimerManager().SetTimer(BurstTimer, this, &ADroneEnemy::FireOneShot, BurstInterval, true);
+	}
+}
+
+void ADroneEnemy::FireOneShot()
+{
+	AEnemySpawner* Spawner = CurrentActivation.Spawner.Get();
+	if (!Spawner || !IsActive() || BurstRemaining <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(BurstTimer);
 		return;
 	}
+	const bool bFirst = BurstRemaining == BurstCount;
+	--BurstRemaining;
 	const FVector Start = Sensor->GetComponentLocation();
-	const FVector Direction = (GetPlayerHeadLocation() - Start).GetSafeNormal();
+	FVector Direction = (GetPlayerHeadLocation() - Start).GetSafeNormal();
+	if (!bFirst && BurstSpreadDegrees > 0.f)
+	{
+		Direction = FMath::VRandCone(Direction, FMath::DegreesToRadians(BurstSpreadDegrees));
+	}
 	Spawner->FireProjectile(Start, Direction, GetStats().ProjectileSpeed, GetStats().ProjectileDamage);
+	if (BurstRemaining <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(BurstTimer);
+	}
 }

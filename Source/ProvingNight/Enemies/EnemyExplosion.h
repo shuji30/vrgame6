@@ -41,7 +41,7 @@ protected:
 	TObjectPtr<UMaterialInterface> FireballMaterial;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion")
-	FLinearColor FireballColor = FLinearColor(0.6f, 0.13f, 0.02f);   // 発光の材質で数倍に明るくなるので暗めに置く。白く飛ばさない
+	FLinearColor FireballColor = FLinearColor(0.16f, 0.03f, 0.004f);   // 発光の材質で数倍に明るくなるので暗めに置く。白く飛ばさない
 
 	/** 火の玉の最大の直径(cm、倍率 1 のとき) */
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion", meta = (ClampMin = "1"))

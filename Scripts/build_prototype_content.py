@@ -64,8 +64,8 @@ eal.save_loaded_asset(da_target)
 da_drone = ensure_data_asset("DA_Enemy_Drone", "/Game/Data", unreal.EnemyDataAsset)
 da_drone.set_editor_property("stats", enemy_stats(
     max_health=50.0, base_score=200, move_speed=300.0, life_time=0.0,
-    attack_interval=3.0, attack_interval_random=1.0, attack_warning_time=2.0,
-    projectile_speed=650.0, projectile_damage=10.0))
+    attack_interval=2.5, attack_interval_random=1.0, attack_warning_time=1.5,
+    projectile_speed=750.0, projectile_damage=10.0))
 eal.save_loaded_asset(da_drone)
 
 bp_target = ensure_blueprint("BP_TargetEnemy", "/Game/Enemies", unreal.TargetEnemy)
@@ -96,25 +96,29 @@ def scene(name, max_concurrent, entries):
     return s
 
 T, D = target_cls, drone_cls
-scene1 = scene("SCENE 1", 3, [
-    entry(T, 0, 800, 160, 0.5), entry(T, -25, 900, 200, 0.8), entry(T, 25, 1000, 140, 0.8),
-    entry(T, -45, 1200, 250, 0.8), entry(T, 45, 1100, 180, 0.8), entry(T, -10, 1400, 300, 0.8),
-    entry(T, 15, 700, 130, 0.8), entry(T, 60, 1300, 220, 0.8),
-])
-scene2 = scene("SCENE 2", 4, [
-    entry(T, -20, 900, 170, 0.5), entry(D, 30, 2000, 250, 0.8, hold=900),
-    entry(T, 40, 1100, 220, 0.8), entry(T, -50, 1000, 140, 0.8),
-    entry(D, -35, 2000, 320, 1.0, hold=800), entry(T, 10, 1300, 260, 0.8),
-    entry(D, 55, 2000, 200, 1.0, hold=1000), entry(T, -5, 750, 150, 0.8),
-    entry(D, -60, 2000, 280, 1.0, hold=700), entry(T, 25, 1400, 300, 0.8),
-])
-scene3 = scene("SCENE 3", 5, [
-    entry(D, 0, 2000, 300, 0.5, hold=900), entry(T, -30, 1000, 180, 0.6),
-    entry(D, 40, 2000, 220, 0.8, hold=700), entry(D, -45, 2000, 350, 0.8, hold=800),
-    entry(T, 20, 1200, 250, 0.6), entry(D, 65, 2000, 260, 1.0, hold=1000),
-    entry(T, -60, 900, 150, 0.6), entry(D, -15, 2000, 180, 1.0, hold=600),
-    entry(T, 50, 1100, 210, 0.6), entry(D, 25, 2000, 380, 1.0, hold=900),
-])
+
+
+def build_entries(seed, targets, drones, delay_range):
+    """標的とドローンを混ぜて並べる。乱数の種を固定して、何度作っても同じ配置にする(設計書 11章の範囲内)"""
+    import random
+    rnd = random.Random(seed)
+    kinds = [T] * targets + [D] * drones
+    rnd.shuffle(kinds)
+    out = []
+    for i, cls in enumerate(kinds):
+        angle = rnd.uniform(-75, 75)
+        delay = 0.3 if i == 0 else rnd.uniform(*delay_range)
+        if cls == T:
+            out.append(entry(T, angle, rnd.uniform(700, 1500), rnd.uniform(120, 320), delay))
+        else:
+            out.append(entry(D, angle, 2000, rnd.uniform(180, 400), delay, hold=rnd.uniform(600, 1000)))
+    return out
+
+
+# 2026-12-06: 「攻撃が薄い」「うじゃうじゃ出てきて緊張感がほしい」との指摘で、数と同時出現の上限を増やし、間隔を詰めた
+scene1 = scene("SCENE 1", 5, build_entries(1, 12, 3, (0.3, 0.7)))
+scene2 = scene("SCENE 2", 7, build_entries(2, 10, 8, (0.25, 0.6)))
+scene3 = scene("SCENE 3", 9, build_entries(3, 8, 12, (0.2, 0.5)))
 da_stage = ensure_data_asset("DA_Stage1", "/Game/Data", unreal.StageDataAsset)
 da_stage.set_editor_property("stage_name", "STAGE 1")
 da_stage.set_editor_property("scenes", [scene1, scene2, scene3])
