@@ -4,6 +4,7 @@
 #include "Weapons/Magazine.h"
 #include "Enemies/EnemyBase.h"
 #include "UI/RetryTarget.h"
+#include "UI/LevelTravelTarget.h"
 #include "Misc/CommandLine.h"
 #include "ProvingNight.h"
 #include "Camera/CameraComponent.h"
@@ -163,10 +164,9 @@ void AVRShooterPawn::AutoTestStep()
 	}
 	if (!GunIn(!bLeftHanded) && !FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestOneGun")))
 	{
-		static bool bTriedSecond = false;
-		if (!bTriedSecond)
+		if (!bAutoTestTriedSecond)
 		{
-			bTriedSecond = true;
+			bAutoTestTriedSecond = true;
 			HandleGrip(!bLeftHanded);
 			UE_LOG(LogProvingNight, Log, TEXT("AutoTest: grab second %s"), GunIn(!bLeftHanded) ? TEXT("ok") : TEXT("none"));
 			return;
@@ -208,6 +208,17 @@ void AVRShooterPawn::AutoTestStep()
 			}
 		}
 	}
+	// -PNAutoTestTravel: 敵がいないときは、出ているマップ移動の的を撃つ
+	if (!Target && FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTravel")))
+	{
+		for (TActorIterator<ALevelTravelTarget> It(GetWorld()); It; ++It)
+		{
+			if (!It->IsHidden())
+			{
+				Target = *It;
+			}
+		}
+	}
 	if (!Target)
 	{
 		for (TActorIterator<ARetryTarget> It(GetWorld()); It; ++It)
@@ -231,7 +242,9 @@ void AVRShooterPawn::AutoTestStep()
 	}
 
 	// 目と銃を相手に向けて撃つ
-	const FVector Aim = Target->GetActorLocation();
+	// 当たり判定のある部品の中心を狙う(追跡車は原点が路面にある)
+	const FBox Bounds = Target->GetComponentsBoundingBox(false);
+	const FVector Aim = Bounds.IsValid ? Bounds.GetCenter() : Target->GetActorLocation();
 	if (AController* C = GetController())
 	{
 		C->SetControlRotation((Aim - Camera->GetComponentLocation()).Rotation());
@@ -242,9 +255,14 @@ void AVRShooterPawn::AutoTestStep()
 	// -PNAutoTestShot: 撃った直後の画面を撮る(弾の軌跡と銃の見た目の確認)
 	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestShot")))
 	{
+		// 撮る回は -PNAutoTestShotAt=4,9,60 のように指定できる(既定は 4 と 9)
 		static int32 Shots = 0;
 		++Shots;
-		if (Shots == 4 || Shots == 9)
+		FString ShotAt = TEXT("4,9");
+		FParse::Value(FCommandLine::Get(), TEXT("PNAutoTestShotAt="), ShotAt);
+		TArray<FString> ShotList;
+		ShotAt.ParseIntoArray(ShotList, TEXT(","));
+		if (ShotList.Contains(FString::FromInt(Shots)))
 		{
 			// 撃破の演出が広がるのを待ってから撮る
 			FTimerHandle ShotTimer;
@@ -611,6 +629,13 @@ void AVRShooterPawn::ApplyPlayerDamage(float Damage)
 	{
 		return;
 	}
+#if !UE_BUILD_SHIPPING
+	// 確認用: -PNAutoTestGod なら被弾しても減らない(最後のシーンまで自動で通すため)
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestGod")))
+	{
+		return;
+	}
+#endif
 	Health = FMath::Max(0.f, Health - Damage);
 	UpdateHealthText();
 

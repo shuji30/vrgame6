@@ -153,7 +153,7 @@ def enemy_stats(**kw):
 
 da_car = ensure_data_asset("DA_Enemy_Car", "/Game/Data", unreal.EnemyDataAsset)
 da_car.set_editor_property("stats", enemy_stats(
-    max_health=100.0, base_score=400, move_speed=1500.0, life_time=0.0,
+    max_health=100.0, base_score=400, move_speed=2500.0, life_time=0.0,
     attack_interval=2.5, attack_interval_random=1.0, attack_warning_time=1.5,
     projectile_speed=800.0, projectile_damage=10.0))
 eal.save_loaded_asset(da_car)
@@ -209,7 +209,7 @@ def build_entries(seed, cars, drones, delay_range):
     for i, kind in enumerate(kinds):
         delay = 0.5 if i == 0 else rnd.uniform(*delay_range)
         if kind == "car":
-            out.append(entry(car_cls, rnd.uniform(-15, 15), 4000, ROAD_Z, delay, hold=rnd.uniform(1400, 2000)))
+            out.append(entry(car_cls, rnd.uniform(-10, 10), 4000, ROAD_Z, delay, hold=rnd.uniform(1400, 2000)))
         else:
             out.append(entry(drone_cls, rnd.uniform(-25, 25), 2500, rnd.uniform(200, 450), delay, hold=rnd.uniform(1000, 1600)))
     return out

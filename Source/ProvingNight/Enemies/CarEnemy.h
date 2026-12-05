@@ -56,22 +56,22 @@ protected:
 
 	/** 止まる位置のまわりを動く幅(cm)。X が前後、Y が左右(プレイヤーへ向いた向きで) */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement")
-	FVector2D WeaveAmplitude = FVector2D(250.f, 320.f);
+	FVector2D WeaveAmplitude = FVector2D(400.f, 500.f);
 
 	/** 動く速さ(1秒あたりの往復数)。X が前後、Y が左右 */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement")
-	FVector2D WeaveFrequency = FVector2D(0.11f, 0.17f);
+	FVector2D WeaveFrequency = FVector2D(0.22f, 0.35f);
 
 	/** 左右に動くときに車体が回る最大の角度(度)と、傾く最大の角度(度) */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "0", ClampMax = "45"))
-	float MaxSteerDegrees = 12.f;
+	float MaxSteerDegrees = 20.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement", meta = (ClampMin = "0", ClampMax = "20"))
-	float MaxRollDegrees = 4.f;
+	float MaxRollDegrees = 6.f;
 
 	/** 車輪の回る速さ(度/秒)。背景が流れる速さに合わせる */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Movement")
-	float WheelSpinDegrees = 2000.f;
+	float WheelSpinDegrees = 3000.f;
 
 	/** 着いてから最初の攻撃までの時間(秒) */
 	UPROPERTY(EditDefaultsOnly, Category = "Car|Attack")

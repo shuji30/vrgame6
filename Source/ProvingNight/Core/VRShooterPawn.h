@@ -251,6 +251,7 @@ private:
 	/** 確認用: -PNAutoTest を付けて HMD なしで起動すると、銃を掴んで出ている敵を順に撃つ */
 	void AutoTestStep();
 	FTimerHandle AutoTestTimer;
+	bool bAutoTestTriedSecond = false;
 #endif
 
 	// 入力ハンドラ

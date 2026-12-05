@@ -28,7 +28,7 @@ ACarEnemy::ACarEnemy()
 	// 設計書 23章: 体力100、基礎点400
 	DefaultStats.MaxHealth = 100.f;
 	DefaultStats.BaseScore = 400;
-	DefaultStats.MoveSpeed = 1500.f;
+	DefaultStats.MoveSpeed = 2500.f;
 	DefaultStats.LifeTime = 0.f;
 	DefaultStats.AttackInterval = 2.5f;
 	DefaultStats.AttackIntervalRandom = 1.f;
@@ -125,7 +125,8 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 		// 追い上げ: 減速しながら近づき、揺れの動きへつなげる
 		const float A = FMath::Clamp(Elapsed / ApproachDuration, 0.f, 1.f);
 		const float Ease = FMath::InterpEaseOut(0.f, 1.f, A, 2.f);
-		Next = FMath::Lerp(ApproachStart, Hold, Ease) + Weave(Elapsed) * Ease;
+		// 追い上げの途中から蛇行を始める(半分を過ぎたら振れ幅いっぱい)
+		Next = FMath::Lerp(ApproachStart, Hold, Ease) + Weave(Elapsed) * FMath::Min(1.f, A * 2.f);
 		if (A >= 1.f)
 		{
 			bMoving = false;
