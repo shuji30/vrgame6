@@ -117,10 +117,11 @@ git push -u origin main
   - サーバーは既定では起動しない。手で起動するときはコンソールで `ModelContextProtocol.StartServer`
   - このプロジェクトでは `Content/Python/init_unreal.py` がエディタ起動のたびに自動で実行するので、操作はいらない
   - 起動するとログに `Starting MCP server on port 8000` と出て、`http://127.0.0.1:8000/mcp` で待ち受ける
-- [ ] Claude Code を再起動する(起動時に `.mcp.json` を読むため)。`/mcp` で `unreal-mcp` が「connected」になっていることを確かめる
+- [x] Claude Code を再起動する(起動時に `.mcp.json` を読むため)。`/mcp` で `unreal-mcp` が「connected」になっていることを確かめる
+  - 再起動時の承認で許可しないと、`.claude/settings.local.json` の `disabledMcpjsonServers` に入ってつながらない。そのときは `/mcp` で有効にするか、`enabledMcpjsonServers` に移して再起動する
 - [ ] Claude Code が Unreal MCP を使うあいだは、エディタを開いたままにする
 - [x] Blender に公式の MCP サーバーを入れて接続する(2026-12-06。Blender 5.3。アドオンは古い版なので、`uvx mcp-for-blender install-addon` で更新し、Blender でアドオンを入れ直す)
-- [ ] 接続確認として、Claude に UE で立方体を1つ置かせ、Blender で立方体を1つ作らせる
+- [x] 接続確認として、Claude に UE で立方体を1つ置かせ、Blender で立方体を1つ作らせる(2026-12-06)
 
 クラウド(claude.ai/code やスマホ)の Claude Code ではエディタを操作できない。そのときは C++ のコードと手順書を受け取って、自分でビルドして試す。
 
