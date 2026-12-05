@@ -9,7 +9,8 @@ log = unreal.log
 
 SRC = "D:/Projects/ProvingNight/SourceArt/Audio/Export"
 DST = "/Game/Audio"
-NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Gun_Reload", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop"]
+NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Gun_Reload", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop",
+         "SW_Road_Loop", "BGM_Chase_Loop"]
 
 sounds = {}
 for name in NAMES:
@@ -25,7 +26,7 @@ for name in NAMES:
     if not isinstance(wave, unreal.SoundWave):
         unreal.log_error(f"[PN] import failed: {name} -> {wave}")
         continue
-    wave.set_editor_property("looping", name.startswith("BGM_"))
+    wave.set_editor_property("looping", name.endswith("_Loop"))
     eal.save_loaded_asset(wave)
     sounds[name] = wave
     log(f"[PN] sound {name}: {wave.get_editor_property('duration'):.2f}s")

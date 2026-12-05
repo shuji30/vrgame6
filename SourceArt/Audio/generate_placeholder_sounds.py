@@ -216,3 +216,63 @@ for bar, root in enumerate(roots):
     place(pad * 0.12, b0)
 
 save("BGM_Stage1_Loop", mix, peak_db=-3)
+
+
+# ---------- 追跡戦(設計書 23章): 走行音のループ ----------
+# 継ぎ目が出ないように、雑音は周波数の領域で形を作り(FFT は輪のようにつながる)、うなりは周期がちょうど割り切れる周波数にする
+def shaped_noise(n, lo, hi):
+    spec = np.fft.rfft(rng.standard_normal(n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    spec[(f < lo) | (f > hi)] = 0
+    return np.fft.irfft(spec, n)
+
+
+ROAD_SEC = 8.0
+n_road = int(SR * ROAD_SEC)
+t = np.arange(n_road) / SR
+road = shaped_noise(n_road, 30, 260) * 1.0                      # タイヤと路面のごろごろ
+wind = shaped_noise(n_road, 600, 3500)                          # 風切り音
+wind *= 0.75 + 0.25 * np.sin(2 * np.pi * t / ROAD_SEC * 3)      # 風のゆらぎ(8秒で3周)
+engine = sum(np.sin(2 * np.pi * (k * 46.0) * t) / k for k in range(1, 6))   # エンジンのうなり(46Hz とその倍音)
+engine *= 0.85 + 0.15 * np.sin(2 * np.pi * t / ROAD_SEC * 5)
+road_mix = road / np.max(np.abs(road)) * 0.6 + wind / np.max(np.abs(wind)) * 0.25 + engine / np.max(np.abs(engine)) * 0.35
+save("SW_Road_Loop", np.tanh(road_mix * 1.2), peak_db=-3)
+
+# ---------- 追跡戦の BGM: 140BPM、8小節でループする暗めで速い曲 ----------
+BPM = 140
+BEAT = 60 / BPM
+BARS = 8
+N = int(SR * BEAT * 4 * BARS)
+mix = np.zeros(N)
+
+# コード進行: Dm - Bb - C - Am を2周
+roots = [50, 46, 48, 45] * 2
+chords = {50: [50, 53, 57], 46: [46, 50, 53], 48: [48, 52, 55], 45: [45, 48, 52]}
+kick = sweep(0.22, 160, 42) * env_exp(0.22, 0.05)
+snare = (highpass(noise(0.18), 1800) * 0.8 + np.sin(2 * np.pi * 200 * t_axis(0.18)) * 0.4) * env_exp(0.18, 0.045)
+hat = highpass(noise(0.04), 8000) * env_exp(0.04, 0.008)
+
+for bar, root in enumerate(roots):
+    b0 = bar * 4 * BEAT
+    for beat in range(4):
+        place(kick * 1.0, b0 + beat * BEAT)
+        if beat in (1, 3):
+            place(snare * 0.5, b0 + beat * BEAT)
+    for s16 in range(16):
+        place(hat * (0.22 if s16 % 4 == 2 else 0.1), b0 + s16 * BEAT / 4)
+        # ベース: 16分音符で根音を刻み、拍の頭だけオクターブ下を強く
+        f = hz(root - 12 - (12 if s16 % 4 == 0 else 0))
+        place(note(f, BEAT / 4 * 0.9, "saw", decay=0.06, cutoff=700) * (0.6 if s16 % 4 == 0 else 0.4), b0 + s16 * BEAT / 4)
+    # 上の音: 8分音符で根音・5度・オクターブを繰り返す短い音型
+    tones = chords[root]
+    lead = [tones[0] + 24, tones[2] + 12, tones[0] + 24, tones[1] + 24, tones[2] + 12, tones[0] + 24, tones[2] + 24, tones[1] + 24]
+    for e8, m in enumerate(lead):
+        place(note(hz(m), BEAT / 2 * 0.8, "square", decay=0.09, cutoff=2800) * 0.1, b0 + e8 * BEAT / 2)
+    pad = sum(note(hz(m), 4 * BEAT, "saw", cutoff=900) for m in tones) / 3
+    place(pad * 0.14, b0)
+    # 2小節ごとの終わりに、スネアの連打で次へつなぐ
+    if bar % 2 == 1:
+        for k in range(4):
+            place(snare * (0.25 + 0.08 * k), b0 + 3 * BEAT + k * BEAT / 4)
+
+save("BGM_Chase_Loop", mix, peak_db=-3)

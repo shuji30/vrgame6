@@ -1,0 +1,191 @@
+#include "Enemies/CarEnemy.h"
+#include "Enemies/EnemyParts.h"
+#include "Enemies/EnemySpawner.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+
+ACarEnemy::ACarEnemy()
+{
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> MatFinder(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
+	// 長さ 4.4m、幅 2m の車体(Blender のモデルがなければ箱)。原点は路面
+	Body = EnemyParts::Make(this, TEXT("Body"), Root, CubeFinder.Object, MatFinder.Object, FVector(440.f, 200.f, 110.f), FVector(0.f, 0.f, 85.f), FRotator::ZeroRotator, true);
+	const FVector WheelPos[] = { FVector(-140.f, -95.f, 35.f), FVector(-140.f, 95.f, 35.f), FVector(140.f, -95.f, 35.f), FVector(140.f, 95.f, 35.f) };
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Wheels.Add(EnemyParts::Make(this, *FString::Printf(TEXT("Wheel%d"), i), Root, CylinderFinder.Object, MatFinder.Object,
+			FVector(70.f, 70.f, 30.f), WheelPos[i], FRotator(0.f, 0.f, 90.f), true));
+	}
+	// 屋根の銃座: 銃身は前(-X)へ向け、頭(弱点)は銃身の根元
+	TurretHead = EnemyParts::Make(this, TEXT("TurretHead"), Root, SphereFinder.Object, MatFinder.Object, FVector(45.f, 45.f, 40.f), FVector(15.f, 0.f, 195.f), FRotator::ZeroRotator, true);
+	TurretBarrel = EnemyParts::Make(this, TEXT("TurretBarrel"), Root, CylinderFinder.Object, MatFinder.Object, FVector(10.f, 10.f, 70.f), FVector(-35.f, 0.f, 195.f), FRotator(90.f, 0.f, 0.f), true);
+
+	// 設計書 23章: 体力100、基礎点400
+	DefaultStats.MaxHealth = 100.f;
+	DefaultStats.BaseScore = 400;
+	DefaultStats.MoveSpeed = 1500.f;
+	DefaultStats.LifeTime = 0.f;
+	DefaultStats.AttackInterval = 2.5f;
+	DefaultStats.AttackIntervalRandom = 1.f;
+	DefaultStats.AttackWarningTime = 1.5f;
+	DefaultStats.ProjectileSpeed = 800.f;
+	DefaultStats.ProjectileDamage = 10.f;
+
+	RingStartRadius = 220.f;
+	RingEndRadius = 90.f;
+	ExplosionScale = 2.f;
+	ExplosionColor = FLinearColor(0.2f, 0.21f, 0.24f);
+}
+
+void ACarEnemy::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	if (BodyMeshAsset)
+	{
+		Body->SetStaticMesh(BodyMeshAsset);
+		Body->EmptyOverrideMaterials();
+		Body->SetRelativeLocation(FVector::ZeroVector);
+		Body->SetRelativeScale3D(FVector::OneVector);
+	}
+}
+
+void ACarEnemy::BeginPlay()
+{
+	Super::BeginPlay();
+	BodyMaterials.Reset();
+	BodyBaseColors.Reset();
+	auto Add = [this](UStaticMeshComponent* Part, const FLinearColor& Color)
+	{
+		BodyMaterials.Add(Part->CreateAndSetMaterialInstanceDynamic(0));
+		BodyBaseColors.Add(Color);
+	};
+	Add(Body, BodyColor);
+	for (UStaticMeshComponent* Wheel : Wheels)
+	{
+		Add(Wheel, FLinearColor(0.02f, 0.02f, 0.02f));
+	}
+	Add(TurretBarrel, TurretColor);
+	Add(TurretHead, TurretHeadColor);
+	RestoreColor();
+}
+
+void ACarEnemy::ActivateEnemy(const FEnemyActivation& Activation)
+{
+	GetWorldTimerManager().ClearTimer(FirstAttackTimer);
+	GetWorldTimerManager().ClearTimer(BurstTimer);
+	BurstRemaining = 0;
+	bMoving = !Activation.SpawnLocation.Equals(Activation.HoldLocation, 5.f);
+	ApproachStart = Activation.SpawnLocation;
+	ApproachDuration = FMath::Max(0.1f, static_cast<float>(FVector::Dist(Activation.SpawnLocation, Activation.HoldLocation)) / FMath::Max(1.f, GetStats().MoveSpeed));
+	WeavePhase = FVector2D(FMath::FRandRange(0.f, 2.f * PI), FMath::FRandRange(0.f, 2.f * PI));
+	LastLocation = Activation.SpawnLocation;
+
+	Super::ActivateEnemy(Activation);
+	MoveStartTime = GetWorld()->GetTimeSeconds();
+	if (!bMoving)
+	{
+		GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ACarEnemy::ScheduleNextAttack, FirstAttackDelay, false);
+	}
+	SetActorTickEnabled(true);
+}
+
+bool ACarEnemy::IsWeakpointHit(const FShotHitInfo& Hit) const
+{
+	return Hit.HitComponent == TurretHead;
+}
+
+bool ACarEnemy::UpdateMovement(float DeltaSeconds)
+{
+	if (!IsActive() || DeltaSeconds <= 0.f)
+	{
+		return false;
+	}
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - MoveStartTime);
+	const FVector Hold = CurrentActivation.HoldLocation;
+	const FVector Head = GetPlayerHeadLocation();
+	const FRotator Facing(0.f, (Head - Hold).Rotation().Yaw, 0.f);
+
+	// 止まる位置のまわりで前後と左右に揺れる(左右に車線を変えるような動き)
+	auto Weave = [&](float Time)
+	{
+		return Facing.RotateVector(FVector(
+			WeaveAmplitude.X * FMath::Sin(2.f * PI * WeaveFrequency.X * Time + WeavePhase.X),
+			WeaveAmplitude.Y * FMath::Sin(2.f * PI * WeaveFrequency.Y * Time + WeavePhase.Y),
+			0.f));
+	};
+
+	FVector Next;
+	if (bMoving)
+	{
+		// 追い上げ: 減速しながら近づき、揺れの動きへつなげる
+		const float A = FMath::Clamp(Elapsed / ApproachDuration, 0.f, 1.f);
+		const float Ease = FMath::InterpEaseOut(0.f, 1.f, A, 2.f);
+		Next = FMath::Lerp(ApproachStart, Hold, Ease) + Weave(Elapsed) * Ease;
+		if (A >= 1.f)
+		{
+			bMoving = false;
+			GetWorldTimerManager().SetTimer(FirstAttackTimer, this, &ACarEnemy::ScheduleNextAttack, FirstAttackDelay, false);
+		}
+	}
+	else
+	{
+		Next = Hold + Weave(Elapsed);
+	}
+	Next.Z = Hold.Z;
+
+	// 向き: 前(-X)をプレイヤーへ。左右に動くときはその向きへ少し回り、外側へ少し傾く
+	const FVector Velocity = (Next - LastLocation) / DeltaSeconds;
+	LastLocation = Next;
+	const FRotator Look(0.f, (Next - Head).Rotation().Yaw, 0.f);   // +X がプレイヤーと反対(車の後ろ)
+	const FVector LocalVel = Look.UnrotateVector(Velocity);
+	const float Steer = FMath::Clamp(-LocalVel.Y * 0.05f, -MaxSteerDegrees, MaxSteerDegrees);
+	const float Roll = FMath::Clamp(LocalVel.Y * 0.015f, -MaxRollDegrees, MaxRollDegrees);
+	SetActorLocationAndRotation(Next, FRotator(0.f, Look.Yaw + Steer, Roll));
+
+	// 車輪を回す(背景が流れているので、止まっていても走っている見た目にする)
+	WheelAngle = FMath::Fmod(WheelAngle + WheelSpinDegrees * DeltaSeconds, 360.f);
+	for (UStaticMeshComponent* Wheel : Wheels)
+	{
+		Wheel->SetRelativeRotation(FRotator(0.f, 0.f, 90.f) + FRotator(-WheelAngle, 0.f, 0.f));
+	}
+	return true;
+}
+
+void ACarEnemy::PerformAttack()
+{
+	BurstRemaining = BurstCount;
+	FireOneShot();
+	if (BurstRemaining > 0)
+	{
+		GetWorldTimerManager().SetTimer(BurstTimer, this, &ACarEnemy::FireOneShot, BurstInterval, true);
+	}
+}
+
+void ACarEnemy::FireOneShot()
+{
+	AEnemySpawner* Spawner = CurrentActivation.Spawner.Get();
+	if (!Spawner || !IsActive() || BurstRemaining <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(BurstTimer);
+		return;
+	}
+	const bool bFirst = BurstRemaining == BurstCount;
+	--BurstRemaining;
+	// 銃身の先から撃つ
+	const FVector Start = TurretBarrel->GetComponentLocation() + TurretBarrel->GetUpVector() * 40.f;
+	FVector Direction = (GetPlayerHeadLocation() - Start).GetSafeNormal();
+	if (!bFirst && BurstSpreadDegrees > 0.f)
+	{
+		Direction = FMath::VRandCone(Direction, FMath::DegreesToRadians(BurstSpreadDegrees));
+	}
+	Spawner->FireProjectile(Start, Direction, GetStats().ProjectileSpeed, GetStats().ProjectileDamage);
+	if (BurstRemaining <= 0)
+	{
+		GetWorldTimerManager().ClearTimer(BurstTimer);
+	}
+}

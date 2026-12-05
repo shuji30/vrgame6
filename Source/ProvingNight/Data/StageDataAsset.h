@@ -29,8 +29,8 @@ struct FEnemySpawnEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "0"))
 	float HoldDistance = 0.f;
 
-	/** 床からの高さ(cm)。50〜400 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "50", ClampMax = "400"))
+	/** 床からの高さ(cm)。射撃場は 50〜400。追跡戦の車は路面の -60 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (ClampMin = "-200", ClampMax = "800"))
 	float Height = 150.f;
 
 	/** 前の敵が出てからの待ち時間(秒) */
