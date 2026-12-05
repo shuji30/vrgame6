@@ -6,6 +6,7 @@
 #include "UI/RetryTarget.h"
 #include "UI/LevelTravelTarget.h"
 #include "Stage/ScrollingScenery.h"
+#include "Enemies/CarEnemy.h"
 #include "Misc/CommandLine.h"
 #include "ProvingNight.h"
 #include "Camera/CameraComponent.h"
@@ -112,7 +113,10 @@ AVRShooterPawn::AVRShooterPawn()
 	RightTriggerKeys = { EKeys::Vive_Right_Trigger_Click, EKeys::LeftMouseButton, EKeys::SpaceBar };
 	LeftTrackpadKeys = { EKeys::Vive_Left_Trackpad_Click };
 	RightTrackpadKeys = { EKeys::Vive_Right_Trackpad_Click, EKeys::E };
-	MenuKeys = { EKeys::Vive_Left_Menu_Click, EKeys::Vive_Right_Menu_Click, EKeys::P };
+	MenuKeys = { EKeys::P };
+	LeftMenuKeys = { EKeys::Vive_Left_Menu_Click };
+	RightMenuKeys = { EKeys::Vive_Right_Menu_Click };
+	DesktopMissileKeys = { EKeys::M };
 	DesktopReloadKeys = { EKeys::R };
 }
 
@@ -268,12 +272,22 @@ void AVRShooterPawn::AutoTestStep()
 	// 目と銃を相手に向けて撃つ
 	// 当たり判定のある部品の中心を狙う(追跡車は原点が路面にある)
 	const FBox Bounds = Target->GetComponentsBoundingBox(false);
-	const FVector Aim = Bounds.IsValid ? Bounds.GetCenter() : Target->GetActorLocation();
+	FVector Aim = Bounds.IsValid ? Bounds.GetCenter() : Target->GetActorLocation();
+	// -PNAutoTestTire: 追跡車はタイヤを狙う(横転の確認用)
+	if (const ACarEnemy* Car = Cast<ACarEnemy>(Target); Car && FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestTire")))
+	{
+		Aim = Car->GetTireAimLocation();
+	}
 	if (AController* C = GetController())
 	{
 		C->SetControlRotation((Aim - Camera->GetComponentLocation()).Rotation());
 	}
 	HeldGun->SetActorRotation((Aim - HeldGun->GetActorLocation()).Rotation());
+	// -PNAutoTestMissile: 撃てるときはミサイルを撃つ(ミサイルの確認用)
+	if (FParse::Param(FCommandLine::Get(), TEXT("PNAutoTestMissile")) && HeldGun->IsMissileReady() && HeldGun->FireMissiles())
+	{
+		UE_LOG(LogProvingNight, Log, TEXT("AutoTest: missiles"));
+	}
 	HeldGun->Fire();
 
 	// -PNAutoTestShot: 撃った直後の画面を撮る(弾の軌跡と銃の見た目の確認)
@@ -332,11 +346,14 @@ void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	UInputAction* PadL = TrackpadLeftAction;
 	UInputAction* PadR = TrackpadRightAction;
 	UInputAction* Menu = MenuAction;
+	UInputAction* MenuL = MenuLeftAction;
+	UInputAction* MenuR = MenuRightAction;
+	UInputAction* Missile = DesktopMissileAction;
 	UInputAction* Reload = DesktopReloadAction;
 	UInputAction* Look = DesktopLookAction;
 
 	CreatedActions.Reset();
-	if (InputMapping && GripL && GripR && TriggerL && TriggerR && PadL && PadR && Menu && Reload && Look)
+	if (InputMapping && GripL && GripR && TriggerL && TriggerR && PadL && PadR && Menu && MenuL && MenuR && Missile && Reload && Look)
 	{
 		// VR 用: アセットの割り当てを使う
 		MappingContext = InputMapping;
@@ -354,6 +371,11 @@ void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 		PadR = MakeAction(TEXT("IA_Trackpad_Right"), RightTrackpadKeys);
 		Menu = MakeAction(TEXT("IA_Menu"), MenuKeys);
 		Menu->bTriggerWhenPaused = true;
+		MenuL = MakeAction(TEXT("IA_Menu_Left"), LeftMenuKeys);
+		MenuL->bTriggerWhenPaused = true;
+		MenuR = MakeAction(TEXT("IA_Menu_Right"), RightMenuKeys);
+		MenuR->bTriggerWhenPaused = true;
+		Missile = MakeAction(TEXT("IA_DesktopMissile"), DesktopMissileKeys);
 		Reload = MakeAction(TEXT("IA_DesktopReload"), DesktopReloadKeys);
 		Look = MakeAction(TEXT("IA_DesktopLook"), { EKeys::Mouse2D }, true);
 	}
@@ -367,6 +389,11 @@ void AVRShooterPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	Input->BindAction(PadL, ETriggerEvent::Started, this, &AVRShooterPawn::OnTrackpadLeft);
 	Input->BindAction(PadR, ETriggerEvent::Started, this, &AVRShooterPawn::OnTrackpadRight);
 	Input->BindAction(Menu, ETriggerEvent::Started, this, &AVRShooterPawn::OnMenu);
+	Input->BindAction(MenuL, ETriggerEvent::Started, this, &AVRShooterPawn::OnMenuLeftPressed);
+	Input->BindAction(MenuR, ETriggerEvent::Started, this, &AVRShooterPawn::OnMenuRightPressed);
+	Input->BindAction(MenuL, ETriggerEvent::Completed, this, &AVRShooterPawn::OnMenuLeftReleased);
+	Input->BindAction(MenuR, ETriggerEvent::Completed, this, &AVRShooterPawn::OnMenuRightReleased);
+	Input->BindAction(Missile, ETriggerEvent::Started, this, &AVRShooterPawn::OnDesktopMissile);
 	Input->BindAction(Reload, ETriggerEvent::Started, this, &AVRShooterPawn::OnDesktopReload);
 	Input->BindAction(Look, ETriggerEvent::Triggered, this, &AVRShooterPawn::OnLook);
 
@@ -613,14 +640,64 @@ void AVRShooterPawn::ReloadGun(AGunBase* Gun)
 
 void AVRShooterPawn::OnMenu(const FInputActionValue&)
 {
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (!PC)
+	// 画面で試すときのポーズ切り替え
+	SetPaused(!UGameplayStatics::IsGamePaused(this));
+}
+
+void AVRShooterPawn::SetPaused(bool bPause)
+{
+	if (!Cast<APlayerController>(GetController()))
 	{
 		return;
 	}
-	const bool bPause = !UGameplayStatics::IsGamePaused(this);
 	UGameplayStatics::SetGamePaused(this, bPause);
 	PauseText->SetVisibility(bPause);
+}
+
+void AVRShooterPawn::HandleMenuPressed(bool bLeftHand)
+{
+	const int32 Index = bLeftHand ? 0 : 1;
+	if (UGameplayStatics::IsGamePaused(this))
+	{
+		// ポーズ中は押すだけで再開する
+		SetPaused(false);
+		bMenuPressConsumed[Index] = true;
+		return;
+	}
+	bMenuPressConsumed[Index] = false;
+	GetWorldTimerManager().SetTimer(MenuHoldTimer[Index], FTimerDelegate::CreateWeakLambda(this, [this, Index]()
+	{
+		// 押し続けたのでポーズ。離してもミサイルは撃たない
+		bMenuPressConsumed[Index] = true;
+		SetPaused(true);
+	}), MenuHoldTime, false);
+}
+
+void AVRShooterPawn::HandleMenuReleased(bool bLeftHand)
+{
+	const int32 Index = bLeftHand ? 0 : 1;
+	GetWorldTimerManager().ClearTimer(MenuHoldTimer[Index]);
+	if (bMenuPressConsumed[Index])
+	{
+		bMenuPressConsumed[Index] = false;
+		return;
+	}
+	// 短く押した: その手の銃からミサイル
+	if (AGunBase* Gun = GunIn(bLeftHand))
+	{
+		Gun->FireMissiles();
+	}
+}
+
+void AVRShooterPawn::OnDesktopMissile(const FInputActionValue&)
+{
+	for (const bool bLeft : { false, true })
+	{
+		if (AGunBase* Gun = GunIn(bLeft))
+		{
+			Gun->FireMissiles();
+		}
+	}
 }
 
 void AVRShooterPawn::OnLook(const FInputActionValue& Value)

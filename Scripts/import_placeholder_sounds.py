@@ -10,7 +10,7 @@ log = unreal.log
 SRC = "D:/Projects/ProvingNight/SourceArt/Audio/Export"
 DST = "/Game/Audio"
 NAMES = ["SW_Gun_Fire", "SW_Gun_DryFire", "SW_Gun_Reload", "SW_Hit", "SW_HitWeakpoint", "SW_EnemyDefeat", "SW_Warning", "BGM_Stage1_Loop",
-         "SW_Road_Loop", "BGM_Chase_Loop"]
+         "SW_Road_Loop", "BGM_Chase_Loop", "SW_Missile_Launch"]
 
 sounds = {}
 for name in NAMES:
@@ -77,6 +77,11 @@ for path in ["/Game/Enemies/BP_TargetEnemy", "/Game/Enemies/BP_DroneEnemy"]:
 # 破壊演出の破片の色と大きさ(標的は赤、ドローンは暗い金属色で少し大きく)
 set_cdo("/Game/Enemies/BP_TargetEnemy", {"explosion_color": unreal.LinearColor(0.9, 0.05, 0.1, 1), "explosion_scale": 1.0})
 set_cdo("/Game/Enemies/BP_DroneEnemy", {"explosion_color": unreal.LinearColor(0.25, 0.27, 0.3, 1), "explosion_scale": 1.3})
+
+# ミサイル(設計書 3章): 発射音と爆発音を両方の銃に。発射器は各モデルの上面に載せる
+for path, pod_z in [("/Game/Weapons/BP_Handgun", 10.5), ("/Game/Weapons/BP_Handgun_XR", 14.5)]:
+    if eal.does_asset_exist(path):
+        set_cdo(path, {"missile_launch_sound": sounds["SW_Missile_Launch"], "missile_pod_location": unreal.Vector(-1.0, 0.0, pod_z)})
 
 # BGM
 set_cdo("/Game/Core/BP_ShooterGameMode", {"music": sounds["BGM_Stage1_Loop"], "music_volume": 0.6})

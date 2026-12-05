@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "DrawDebugHelpers.h"
+#include "Weapons/Missile.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -98,6 +99,13 @@ AGunBase::AGunBase()
 	// 弾の軌跡と着弾の光。撃つたびにワールド座標で置き直すので、銃の動きには付いていかない
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	TracerMesh = MakePart(this, TEXT("TracerMesh"), RecoilPivot, CylinderFinder.Object, Mat, FVector(100.f), FVector::ZeroVector);
+
+	// ミサイルの発射器(銃の上に載る箱)と、撃てるかを示すランプ。位置は BeginPlay で MissilePodLocation に合わせる
+	MissilePod = MakePart(this, TEXT("MissilePod"), RecoilPivot, Cube, Mat, FVector(11.f, 4.5f, 2.6f), FVector(0.f, 0.f, 11.f));
+	MissileLamp = MakePart(this, TEXT("MissileLamp"), MissilePod, Sphere, Mat, FVector(1.2f, 1.2f, 1.2f), FVector(-6.f, 0.f, 0.f));
+	MissileLamp->SetUsingAbsoluteScale(true);
+	MissileLamp->SetWorldScale3D(FVector(0.012f));
+	MissileClass = AMissile::StaticClass();
 	TracerMesh->SetUsingAbsoluteLocation(true);
 	TracerMesh->SetUsingAbsoluteRotation(true);
 	TracerMesh->SetUsingAbsoluteScale(true);
@@ -193,6 +201,33 @@ void AGunBase::BeginPlay()
 	HomeTransform = GetActorTransform();
 	ApplyMeshAssets();
 	SlideRestLocation = SlideMesh->GetRelativeLocation();
+
+	// ミサイルの発射器を銃のモデルの上へ置き、撃つミサイルを先に作っておく(使い回す)
+	MissilePod->SetRelativeLocation(MissilePodLocation);
+	if (TracerMaterial)
+	{
+		MissileLamp->SetMaterial(0, TracerMaterial);
+	}
+	MissileLampMid = MissileLamp->CreateAndSetMaterialInstanceDynamic(0);
+	if (UMaterialInstanceDynamic* PodMid = MissilePod->CreateAndSetMaterialInstanceDynamic(0))
+	{
+		PodMid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.13f, 0.15f));
+	}
+	bMissileReady = true;
+	UpdateMissileLamp();
+	if (MissileClass)
+	{
+		FActorSpawnParameters MissileParams;
+		MissileParams.Owner = this;
+		MissileParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		for (int32 i = 0; i < MissileCount; ++i)
+		{
+			if (AMissile* Missile = GetWorld()->SpawnActor<AMissile>(MissileClass, GetActorTransform(), MissileParams))
+			{
+				MissilePool.Add(Missile);
+			}
+		}
+	}
 
 	// 薬莢を先に作っておき、撃つたびに古いものから使い回す
 	if (CasingClass)
@@ -591,4 +626,95 @@ void AGunBase::HideMuzzleFlash()
 	MuzzleFlashMesh->SetVisibility(false);
 	MuzzleFlashLight->SetVisibility(false);
 	MuzzleFlashLight->SetIntensity(0.f);
+}
+
+// ---------- ミサイル(設計書 3章) ----------
+
+bool AGunBase::FireMissiles()
+{
+	if (!bMissileReady || MissilePool.Num() == 0)
+	{
+		return false;
+	}
+	// 散弾のように散らばる向きを決める: 1発目は正面、残りは円すいの縁の近くに、ぐるりと並べて少しずらす
+	PendingMissileOffsets.Reset();
+	const int32 Count = FMath::Min(MissileCount, MissilePool.Num());
+	for (int32 i = 0; i < Count; ++i)
+	{
+		if (i == 0)
+		{
+			PendingMissileOffsets.Add(FRotator::ZeroRotator);
+			continue;
+		}
+		const float Around = (360.f / (Count - 1)) * (i - 1) + FMath::FRandRange(-20.f, 20.f);
+		const float Out = MissileSpreadDegrees * FMath::FRandRange(0.6f, 1.f);
+		const float Rad = FMath::DegreesToRadians(Around);
+		PendingMissileOffsets.Add(FRotator(Out * FMath::Sin(Rad), Out * FMath::Cos(Rad), 0.f));
+	}
+	bMissileReady = false;
+	UpdateMissileLamp();
+	if (MissileLaunchSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, MissileLaunchSound, MissilePod->GetComponentLocation(), MissileLaunchVolume);
+	}
+	PlayHaptic(MissileHapticAmplitude, MissileHapticDuration);
+	LaunchNextMissile();
+	if (PendingMissileOffsets.Num() > 0)
+	{
+		GetWorldTimerManager().SetTimer(MissileLaunchTimer, this, &AGunBase::LaunchNextMissile, MissileLaunchInterval, true);
+	}
+	GetWorldTimerManager().SetTimer(MissileReloadTimer, this, &AGunBase::OnMissileReloaded, MissileReloadTime, false);
+	return true;
+}
+
+void AGunBase::LaunchNextMissile()
+{
+	if (PendingMissileOffsets.Num() == 0)
+	{
+		GetWorldTimerManager().ClearTimer(MissileLaunchTimer);
+		return;
+	}
+	const FRotator Offset = PendingMissileOffsets[0];
+	PendingMissileOffsets.RemoveAt(0);
+	// 飛んでいないミサイルを使う
+	AMissile* Missile = nullptr;
+	for (AMissile* Candidate : MissilePool)
+	{
+		if (Candidate && !Candidate->IsFlying())
+		{
+			Missile = Candidate;
+			break;
+		}
+	}
+	if (Missile)
+	{
+		// 今の銃の向きに、決めておいたずれを足す(撃っている間に銃を振ると、その向きへ流れる)
+		const FQuat Aim = Muzzle->GetComponentQuat() * Offset.Quaternion();
+		const FVector Direction = Aim.GetForwardVector();
+		const FVector Start = MissilePod->GetComponentLocation() + Muzzle->GetForwardVector() * 8.f;
+		Missile->Launch(Start, Direction, MissileDamage, MissileRadius, this);
+	}
+	if (PendingMissileOffsets.Num() == 0)
+	{
+		GetWorldTimerManager().ClearTimer(MissileLaunchTimer);
+	}
+}
+
+void AGunBase::OnMissileReloaded()
+{
+	bMissileReady = true;
+	UpdateMissileLamp();
+	// 撃てるようになったことを軽い振動で知らせる
+	if (IsHeld())
+	{
+		PlayHaptic(GetData()->DryFireHapticAmplitude, GetData()->FireHapticDuration);
+	}
+}
+
+void AGunBase::UpdateMissileLamp()
+{
+	if (MissileLampMid)
+	{
+		MissileLampMid->SetVectorParameterValue(TEXT("Color"), bMissileReady ? MissileReadyColor : MissileReloadingColor);
+	}
 }

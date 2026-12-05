@@ -134,7 +134,11 @@ ACTIONS = {
     "IA_Trigger_Right": ("trigger_right_action", ["Vive_Right_Trigger_Click", "LeftMouseButton", "SpaceBar"], False, False),
     "IA_Trackpad_Left": ("trackpad_left_action", ["Vive_Left_Trackpad_Click"], False, False),
     "IA_Trackpad_Right": ("trackpad_right_action", ["Vive_Right_Trackpad_Click", "E"], False, False),
-    "IA_Menu": ("menu_action", ["Vive_Left_Menu_Click", "Vive_Right_Menu_Click", "P"], False, True),
+    "IA_Menu": ("menu_action", ["P"], False, True),
+    # 各手のメニューボタン: 短く押すとミサイル、長押しでポーズ(ポーズ中も受けて再開に使う)
+    "IA_Menu_Left": ("menu_left_action", ["Vive_Left_Menu_Click"], False, True),
+    "IA_Menu_Right": ("menu_right_action", ["Vive_Right_Menu_Click"], False, True),
+    "IA_DesktopMissile": ("desktop_missile_action", ["M"], False, False),
     "IA_DesktopReload": ("desktop_reload_action", ["R"], False, False),
     "IA_DesktopLook": ("desktop_look_action", ["Mouse2D"], True, False),
 }

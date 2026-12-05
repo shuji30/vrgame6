@@ -187,8 +187,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TArray<FKey> RightTrackpadKeys;
 
+	/** 画面で試すときのポーズ(VR では各手のメニューボタンの長押し) */
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TArray<FKey> MenuKeys;
+
+	/** 各手のメニューボタン。短く押すとその手の銃からミサイル、長押しでポーズ(設計書 3章) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<FKey> LeftMenuKeys;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<FKey> RightMenuKeys;
+
+	/** 画面で試すときのミサイル(持っている銃すべてから) */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<FKey> DesktopMissileKeys;
+
+	/** メニューボタンをこの秒数押し続けるとポーズ */
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ClampMin = "0.1"))
+	float MenuHoldTime = 1.f;
 
 	/** 画面で試すときの一発リロード */
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
@@ -224,6 +240,15 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
 	TObjectPtr<UInputAction> MenuAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> MenuLeftAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> MenuRightAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
+	TObjectPtr<UInputAction> DesktopMissileAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input|Assets")
 	TObjectPtr<UInputAction> DesktopReloadAction;
@@ -265,6 +290,18 @@ private:
 	void OnTrackpadLeft(const FInputActionValue& Value);
 	void OnTrackpadRight(const FInputActionValue& Value);
 	void OnMenu(const FInputActionValue& Value);
+	void OnMenuLeftPressed(const FInputActionValue& Value) { HandleMenuPressed(true); }
+	void OnMenuRightPressed(const FInputActionValue& Value) { HandleMenuPressed(false); }
+	void OnMenuLeftReleased(const FInputActionValue& Value) { HandleMenuReleased(true); }
+	void OnMenuRightReleased(const FInputActionValue& Value) { HandleMenuReleased(false); }
+	void OnDesktopMissile(const FInputActionValue& Value);
+	void HandleMenuPressed(bool bLeftHand);
+	void HandleMenuReleased(bool bLeftHand);
+	void SetPaused(bool bPause);
+
+	/** メニューボタンの長押し判定(手ごと)。長押しでポーズした/ポーズを解いた押下は、離してもミサイルを撃たない */
+	FTimerHandle MenuHoldTimer[2];
+	bool bMenuPressConsumed[2] = { false, false };
 	void OnLook(const FInputActionValue& Value);
 	void OnDesktopReload(const FInputActionValue& Value);
 

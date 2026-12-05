@@ -4,6 +4,8 @@
 #include "Stage/ScrollingScenery.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -81,6 +83,7 @@ void ACarEnemy::ActivateEnemy(const FEnemyActivation& Activation)
 	GetWorldTimerManager().ClearTimer(FirstAttackTimer);
 	GetWorldTimerManager().ClearTimer(BurstTimer);
 	BurstRemaining = 0;
+	bCrashing = false;
 	bMoving = !Activation.SpawnLocation.Equals(Activation.HoldLocation, 5.f);
 	ApproachStart = Activation.SpawnLocation;
 	ApproachDuration = FMath::Max(0.1f, static_cast<float>(FVector::Dist(Activation.SpawnLocation, Activation.HoldLocation)) / FMath::Max(1.f, GetStats().MoveSpeed));
@@ -116,6 +119,11 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 	if (!IsActive() || DeltaSeconds <= 0.f)
 	{
 		return false;
+	}
+	if (bCrashing)
+	{
+		UpdateCrash();
+		return true;
 	}
 	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - MoveStartTime);
 	const FVector Hold = CurrentActivation.HoldLocation;
@@ -159,6 +167,7 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 		const float Lateral = Base.Y + WeaveAmplitude.Y * FMath::Sin(2.f * PI * WeaveFrequency.Y * Elapsed + WeavePhase.Y) * WeaveFade;
 		float RoadYaw = 0.f;
 		Road->GetRoadPoint(Distance, Lateral, Next, RoadYaw);
+		LastDistance = Distance;
 		Next.Z = Hold.Z;
 		// 向き: 道路に沿い(前の -X がプレイヤーの方)、横へ動くときはその向きへ少しハンドルを切り、外側へ少し傾く
 		const float LateralSpeed = (Lateral - LastLateral) / DeltaSeconds;
@@ -185,6 +194,145 @@ bool ACarEnemy::UpdateMovement(float DeltaSeconds)
 
 	SpinWheels(DeltaSeconds);
 	return true;
+}
+
+bool ACarEnemy::ReceiveShot_Implementation(const FShotHitInfo& Hit)
+{
+	if (!IsActive())
+	{
+		return false;
+	}
+	float Side = 1.f;
+	if (bCrashing || IsTireHit(Hit, Side))
+	{
+		// タイヤ: 1発で横転させる。転がっている間の命中は音だけ
+		if (HitSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, HitSound, Hit.HitLocation, HitSoundVolume, HitSoundPitch);
+		}
+		if (!bCrashing)
+		{
+			FlashHit(false);
+			StartCrash(Side);
+		}
+		return true;
+	}
+	return Super::ReceiveShot_Implementation(Hit);
+}
+
+bool ACarEnemy::IsTireHit(const FShotHitInfo& Hit, float& OutSide) const
+{
+	// 車輪の部品に当たった
+	for (const UStaticMeshComponent* Wheel : Wheels)
+	{
+		if (Hit.HitComponent == Wheel)
+		{
+			OutSide = Wheel->GetRelativeLocation().Y >= 0.f ? 1.f : -1.f;
+			return true;
+		}
+	}
+	// 車体の下の左右の端(前から見てタイヤが並んでいるところ)に当たった
+	if (Hit.HitComponent != Body)
+	{
+		return false;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(Hit.HitLocation);
+	if (Local.Z <= CrashTireHitHeight && FMath::Abs(Local.Y) >= CrashTireMinLateral)
+	{
+		OutSide = Local.Y >= 0.f ? 1.f : -1.f;
+		return true;
+	}
+	return false;
+}
+
+FVector ACarEnemy::GetTireAimLocation() const
+{
+	// 前(-X)がプレイヤーの方なので、X が小さい方の車輪
+	const UStaticMeshComponent* Best = nullptr;
+	for (const UStaticMeshComponent* Wheel : Wheels)
+	{
+		if (!Best || Wheel->GetRelativeLocation().X < Best->GetRelativeLocation().X)
+		{
+			Best = Wheel;
+		}
+	}
+	return Best ? Best->GetComponentLocation() : GetActorLocation();
+}
+
+void ACarEnemy::StartCrash(float Side)
+{
+	bCrashing = true;
+	CrashSide = Side;
+	CrashStartTime = GetWorld()->GetTimeSeconds();
+	CrashBaseDistance = LastDistance;
+	CrashBaseLateral = LastLateral;
+	CrashBaseLocation = GetActorLocation();
+	CrashBaseYaw = GetActorRotation().Yaw;
+	bMoving = false;
+	// 撃ってこなくする
+	GetWorldTimerManager().ClearTimer(FirstAttackTimer);
+	GetWorldTimerManager().ClearTimer(BurstTimer);
+	GetWorldTimerManager().ClearTimer(AttackTimer);
+	BurstRemaining = 0;
+	CancelAttackWarning();
+	SetActorTickEnabled(true);
+}
+
+void ACarEnemy::UpdateCrash()
+{
+	const float A = FMath::Clamp(static_cast<float>(GetWorld()->GetTimeSeconds() - CrashStartTime) / CrashDuration, 0.f, 1.f);
+	if (A >= 1.f)
+	{
+		FinishCrash();
+		return;
+	}
+	// だんだん速く転がり、最初に跳ね上がって、あとは路面の上を転がる。後ろへ取り残されながら撃たれた側へ流れる
+	const float RollAngle = CrashRollDegrees * FMath::InterpEaseIn(0.f, 1.f, A, 1.6f);
+	const float Hop = CrashHopHeight * FMath::Sin(PI * FMath::Min(A * 1.8f, 1.f));
+	const float FallBack = CrashFallBack * A * A;
+	const float Drift = CrashSideDrift * CrashSide * A;
+	const float YawTurn = CrashYawDegrees * CrashSide * A;
+
+	FVector Ground;
+	float Yaw = CrashBaseYaw;
+	if (const AScrollingScenery* Road = Scenery.Get())
+	{
+		float RoadYaw = 0.f;
+		Road->GetRoadPoint(CrashBaseDistance + FallBack, CrashBaseLateral + Drift, Ground, RoadYaw);
+		Yaw = RoadYaw;
+	}
+	else
+	{
+		// 道路がないとき: プレイヤーから離れる向きへ下がる
+		const FVector Away = (CrashBaseLocation - GetPlayerHeadLocation()).GetSafeNormal2D();
+		const FVector SideDir = FRotator(0.f, CrashBaseYaw, 0.f).RotateVector(FVector::RightVector);
+		Ground = CrashBaseLocation + Away * FallBack + SideDir * Drift;
+	}
+	Ground.Z = CurrentActivation.HoldLocation.Z;
+
+	// 車体の中心を軸に転がす(撃たれた側へ倒れる)
+	const FRotator Rot(0.f, Yaw + YawTurn, CrashSide * RollAngle);
+	const FVector Pivot = FVector(0.f, 0.f, CrashPivotHeight);
+	const FVector Location = Ground + FVector(0.f, 0.f, CrashPivotHeight + Hop) - Rot.RotateVector(Pivot);
+	SetActorLocationAndRotation(Location, Rot);
+}
+
+void ACarEnemy::FinishCrash()
+{
+	// 爆発して撃破(通常の撃破と同じ演出)。タイヤで倒したので得点は倍率をかける
+	const FVector Center = GetActorLocation() + GetActorUpVector() * CrashPivotHeight;
+	if (AEnemySpawner* Spawner = CurrentActivation.Spawner.Get())
+	{
+		Spawner->PlayExplosion(Center, ExplosionColor, ExplosionScale);
+	}
+	if (USoundBase* Sound = DefeatSound ? DefeatSound.Get() : HitSound.Get())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Center, DefeatSoundVolume, DefeatSoundPitch);
+	}
+	bCrashing = false;
+	const int32 Score = FMath::RoundToInt(GetStats().BaseScore * CrashScoreMultiplier);
+	OnDefeated.Broadcast(this, Score, false);
+	DeactivateEnemy();
 }
 
 void ACarEnemy::SpinWheels(float DeltaSeconds)

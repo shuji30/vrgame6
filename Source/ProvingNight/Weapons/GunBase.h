@@ -7,6 +7,9 @@
 class UGunDataAsset;
 class AMagazine;
 class ACasing;
+class AMissile;
+class USoundBase;
+class UMaterialInstanceDynamic;
 class UHapticFeedbackEffect_Curve;
 class UStaticMeshComponent;
 class UPointLightComponent;
@@ -38,6 +41,11 @@ public:
 
 	/** トリガー(設計書 7章の 1〜6 番) */
 	void Fire();
+
+	/** 銃の上の発射器からミサイルを撃つ(設計書 3章)。再装填中なら何もせず false */
+	bool FireMissiles();
+
+	bool IsMissileReady() const { return bMissileReady; }
 
 	/** マガジンを排出する(トラックパッド押し込み) */
 	void EjectMagazine();
@@ -117,6 +125,13 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
 	TObjectPtr<UPointLightComponent> MuzzleFlashLight;
+
+	/** ミサイルの発射器(銃の上)と、撃てるかを示すランプ */
+	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
+	TObjectPtr<UStaticMeshComponent> MissilePod;
+
+	UPROPERTY(VisibleAnywhere, Category = "Gun|Missile")
+	TObjectPtr<UStaticMeshComponent> MissileLamp;
 
 	/** 弾の軌跡(銃口から着弾点まで一瞬だけ出る光の線。ワールド座標に置く) */
 	UPROPERTY(VisibleAnywhere, Category = "Gun")
@@ -241,6 +256,55 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing")
 	TSubclassOf<ACasing> CasingClass;
 
+	// --- ミサイル(設計書 3章) ---
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	TSubclassOf<AMissile> MissileClass;
+
+	/** 1回に撃つ数、散らばる角度(度、半角)、1発ごとの間隔(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "1", ClampMax = "16"))
+	int32 MissileCount = 6;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "0", ClampMax = "45"))
+	float MissileSpreadDegrees = 10.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "0.01"))
+	float MissileLaunchInterval = 0.05f;
+
+	/** 1発のダメージと、爆発の半径(cm) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "0"))
+	float MissileDamage = 60.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "10"))
+	float MissileRadius = 300.f;
+
+	/** 撃ってから次に撃てるまで(秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile", meta = (ClampMin = "0.1"))
+	float MissileReloadTime = 8.f;
+
+	/** 発射器の位置(銃の原点から、cm)。銃のモデルの上に載せる */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FVector MissilePodLocation = FVector(0.f, 0.f, 11.f);
+
+	/** ランプの色: 撃てる(緑)、再装填中(赤)。光る材質に掛けるので暗めの値にする */
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FLinearColor MissileReadyColor = FLinearColor(0.f, 0.35f, 0.05f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	FLinearColor MissileReloadingColor = FLinearColor(0.4f, 0.01f, 0.01f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	TObjectPtr<USoundBase> MissileLaunchSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	float MissileLaunchVolume = 0.8f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	float MissileHapticAmplitude = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Gun|Missile")
+	float MissileHapticDuration = 0.25f;
+
 	/** 使い回す薬莢の数 */
 	UPROPERTY(EditDefaultsOnly, Category = "Gun|Casing", meta = (ClampMin = "1"))
 	int32 CasingPoolSize = 12;
@@ -287,6 +351,22 @@ private:
 	void HideTracer();
 	void HideImpact();
 	void EjectCasing();
+
+	void LaunchNextMissile();
+	void OnMissileReloaded();
+	void UpdateMissileLamp();
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AMissile>> MissilePool;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> MissileLampMid;
+
+	/** 散らばる向き(銃の向きからの回転)。押した時に決め、1発ずつ撃つ */
+	TArray<FRotator> PendingMissileOffsets;
+	bool bMissileReady = true;
+	FTimerHandle MissileLaunchTimer;
+	FTimerHandle MissileReloadTimer;
 	void TraceShot(const FVector& Start, const FVector& Direction, float SpreadDegrees, float Damage, bool& bOutAnyHit);
 
 	UPROPERTY()

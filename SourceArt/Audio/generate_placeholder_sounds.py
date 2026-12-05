@@ -85,11 +85,32 @@ gun = np.tanh(gun * 1.8)
 gun[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))
 save("SW_Gun_Fire", fade_out(gun, 0.08), peak_db=-0.3)
 
-# ---------- 空撃ち: 乾いたカチッ ----------
-L = 0.09
-click = highpass(noise(L), 3000) * env_exp(L, 0.004)
-ring = np.sin(2 * np.pi * 2100 * t_axis(L)) * env_exp(L, 0.015) * 0.3
-save("SW_Gun_DryFire", fade_out(click + ring), peak_db=-6)
+# ---------- 空撃ち: 弾切れがすぐ分かる、大きめの金属の「カシャカシャッ」(2026-12-06 ユーザーの指示) ----------
+_ = noise(0.09)   # 以前の空撃ち音が使っていた分の乱数を進めておく(後に続く音を変えないため)
+dry_rng = np.random.default_rng(61)
+
+
+def dry_noise(sec):
+    return dry_rng.uniform(-1, 1, int(SR * sec))
+
+
+def kasha(sec, pitch):
+    """引き金と撃鉄が空振りする金属音1回分: カチッという当たり + シャッというこすれ + 短い金属の響き"""
+    t = t_axis(sec)
+    hit = highpass(dry_noise(sec), 2500) * env_exp(sec, 0.003)
+    scrape = lowpass(highpass(dry_noise(sec), 3000), 9000) * np.sin(np.pi * np.minimum(1, t / 0.05)) * np.exp(-t / 0.03) * 0.6
+    ring = sum(np.sin(2 * np.pi * f * pitch * t) * a for f, a in [(2300, 0.5), (3700, 0.3), (5200, 0.15)]) * env_exp(sec, 0.02)
+    return hit + scrape + ring
+
+
+L = 0.24
+dry = np.zeros(int(SR * L))
+for start, pitch, gain in [(0.0, 1.0, 1.0), (0.055, 1.12, 0.8), (0.11, 0.95, 0.55)]:   # カシャ・カシャ・ッ
+    piece = kasha(0.12, pitch) * gain
+    i = int(SR * start)
+    n = min(len(piece), len(dry) - i)
+    dry[i:i + n] += piece[:n]
+save("SW_Gun_DryFire", fade_out(np.tanh(dry * 1.5), 0.02), peak_db=-1)
 
 # ---------- リロード: カシャッ(差し込みの金属音 + こすれる音 + 止まる音) ----------
 L = 0.3
@@ -276,3 +297,15 @@ for bar, root in enumerate(roots):
             place(snare * (0.25 + 0.08 * k), b0 + 3 * BEAT + k * BEAT / 4)
 
 save("BGM_Chase_Loop", mix, peak_db=-3)
+
+
+# ---------- ミサイルの発射音: 「シュバッ」(点火の破裂 + 噴射のシューという音が遠ざかる)(設計書 3章) ----------
+mis_rng = np.random.default_rng(77)
+L = 0.9
+t = t_axis(L)
+burst = highpass(mis_rng.uniform(-1, 1, len(t)), 800) * np.exp(-t / 0.02) * 0.9 + np.sin(2 * np.pi * 90 * t) * np.exp(-t / 0.06) * 0.8
+hiss = lowpass(highpass(mis_rng.uniform(-1, 1, len(t)), 1500), 7000)
+hiss *= np.minimum(1, t / 0.02) * np.exp(-t / 0.3)
+whoosh = sweep(L, 900, 250) * np.exp(-t / 0.25) * 0.25          # 遠ざかるにつれて低くなる
+missile = np.tanh((burst + hiss * 0.7 + whoosh) * 1.4)
+save("SW_Missile_Launch", fade_out(missile, 0.1), peak_db=-1)
